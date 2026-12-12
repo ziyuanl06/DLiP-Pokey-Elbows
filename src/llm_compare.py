@@ -1,7 +1,7 @@
 """Helpers for notebooks/3_llm_comparison.ipynb (task 3: our models vs. an LLM API).
 
     sample_test_games   fixed random subset of the test split, the same games for every model
-    game_to_pgn         one game as PGN text: SAN moves, [%clk] comments, time control;
+    game_to_pgn         one game as PGN text: SAN moves, [%clk] comments, optional time control;
                         no names, no ratings, no result
 """
 import chess
@@ -31,7 +31,7 @@ def _clk(seconds):
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def game_to_pgn(data, game_id, max_plies=None, clock=True):
+def game_to_pgn(data, game_id, max_plies=None, clock=True, time_control=True, clock_norm=None):
     """One game as PGN text for the LLM.
 
     Args:
@@ -42,6 +42,9 @@ def game_to_pgn(data, game_id, max_plies=None, clock=True):
             the truncated games of the live comparison.
         clock: add the [%clk h:mm:ss] comment after every move (remaining time of the player
             who just moved, as in Lichess PGNs).
+        clock_norm: None, or (mean, sd) in seconds: write the clock standardized as for our models,
+            [clock z] with z = (seconds - mean) / sd, instead of [%clk h:mm:ss].
+        time_control: add the [TimeControl] tag (our models don't get the time control).
 
     Left out on purpose: White/Black usernames, WhiteElo/BlackElo and the result (our models
     see none of them). The Result tag is "*" (unknown / unfinished).
@@ -61,11 +64,15 @@ def game_to_pgn(data, game_id, max_plies=None, clock=True):
             tokens.append(f"{i // 2 + 1}.")
         tokens.append(san)
         if clock:
-            tokens.append(f"{{ [%clk {_clk(clocks[i])}] }}")
+            if clock_norm is None:
+                tokens.append(f"{{ [%clk {_clk(clocks[i])}] }}")
+            else:
+                mean, sd = clock_norm
+                tokens.append(f"{{ [clock {(float(clocks[i]) - mean) / sd:.3f}] }}")
     headers = [
         '[Event "Rated game"]',
         '[Site "lichess.org"]',
-        f'[TimeControl "{row["Time"]}"]',
+        *([f'[TimeControl "{row["Time"]}"]'] if time_control else []),
         '[Result "*"]',
     ]
     return "\n".join(headers) + "\n\n" + " ".join(tokens) + " *\n"
@@ -83,44 +90,3 @@ def describe_sample(data, game_ids):
         "plies_median": float(g["n_plies"].median()),
         "time_category_share": g["Time"].map(time_category).value_counts(normalize=True).round(3).to_dict(),
     }
-
-TENSOR_FORMAT = """\
-The game is given as a sequence of board positions, one line per ply (half-move).
-Line format:  ply N (White|Black moved) | clock S | <64 numbers>
-- "ply N": the position right after the N-th half-move. Odd N: White just moved; even N: Black.
-- "clock S": seconds left on the clock of the player who just moved.
-- The 64 numbers are the squares in 8 groups of 8, separated by "/": the first group is
-  rank 8 (a8 ... h8), the last group rank 1 (a1 ... h1); files a to h from left to right.
-- Square codes: 0 = empty;
-  1 white pawn, 2 white knight, 3 white bishop, 4 white rook, 5 white queen, 6 white king;
-  7 black pawn, 8 black knight, 9 black bishop, 10 black rook, 11 black queen, 12 black king."""
-
-
-def game_to_tensor_text(data, game_id, max_plies=None, clock=True):
-    """One game in the numbers our models see, as text for the LLM (tensor variants C/D).
-
-    Same information as load_data.load_game: per ply the board (as the 64 piece codes of
-    boards.npy, equivalent to the 12x8x8 one-hot) and the clock (raw seconds instead of
-    standardized: same information, but readable). No moves, no time control, no result.
-
-    Args:
-        data: output of compact_data.load_compact().
-        game_id: the game.
-        max_plies: keep only the first max_plies plies (None = whole game); as in game_to_pgn.
-        clock: include the clock (False: as for the no-clock model).
-
-    Returns:
-        str, one line per ply; explain the format with TENSOR_FORMAT in the prompt.
-    """
-    rows = game_slice(data, game_id)
-    boards = np.asarray(data["boards"][rows])
-    clocks = np.asarray(data["clocks"][rows])
-    if max_plies is not None:
-        boards, clocks = boards[:max_plies], clocks[:max_plies]
-    lines = []
-    for i, (codes, sec) in enumerate(zip(boards, clocks)):
-        ranks = " / ".join(" ".join(str(c) for c in codes[r * 8:(r + 1) * 8]) for r in range(8))
-        side = "White" if i % 2 == 0 else "Black"
-        clk = f" | clock {int(sec)}" if clock else ""
-        lines.append(f"ply {i + 1} ({side} moved){clk} | {ranks}")
-    return "\n".join(lines)
