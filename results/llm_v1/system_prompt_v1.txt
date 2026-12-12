@@ -23,7 +23,7 @@ z = 1.062 means 600 seconds (10 minutes) left
 A negative z does not mean negative time, only less than 259.5 seconds.
 A player's clock can also go up, because some games add a few seconds after each move.
 
-"Give one whole number for each player: your best single estimate of their rating on the Lichess scale (not FIDE or Chess.com).
+Give one whole number for each player: your best single estimate of their rating on the Lichess scale (not FIDE or Chess.com).
 Estimate each player separately. The two ratings can be similar or far apart.
 Always give both numbers, even if you have seen only a few moves and are very unsure.
 
