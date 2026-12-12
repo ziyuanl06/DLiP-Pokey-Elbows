@@ -14,6 +14,13 @@
       "blitz": 210.28390502929688,
       "rapid": 202.18423461914062,
       "classical": 169.47698974609375
+    },
+    "mse_last_ply_by_time_category": {
+      "ultrabullet": 75929.0,
+      "bullet": 77453.859375,
+      "blitz": 73765.375,
+      "rapid": 67842.1171875,
+      "classical": 48171.4453125
     }
   },
   "paired_differences": {
