@@ -1,0 +1,124 @@
+{
+  "seed": 2303,
+  "name": "llm_v1",
+  "data": {
+    "compact_dir": "/Users/Shared/DLiP/data/compact_games",
+    "split_file": "split_assignments.parquet"
+  },
+  "test_games": {
+    "n": 10000,
+    "n_live": 1000,
+    "n_pilot": 100,
+    "pilot_split": "val"
+  },
+  "input": {
+    "max_plies": 100,
+    "clock": true,
+    "clock_norm": [
+      259.5,
+      320.6
+    ],
+    "time_control": false,
+    "live_plies": [
+      1,
+      5,
+      10,
+      12,
+      14,
+      16,
+      18,
+      20,
+      30,
+      40
+    ]
+  },
+  "variants": [
+    "text_zero",
+    "text_few"
+  ],
+  "live_variants": [
+    "text_zero",
+    "text_few"
+  ],
+  "prompt": {
+    "version": "v2"
+  },
+  "few_shot": {
+    "k": 3,
+    "split": "train",
+    "seed": 2303,
+    "same_time_category": true,
+    "target_ratings": [
+      1100,
+      1600,
+      2100
+    ],
+    "rating_tolerance": 50,
+    "min_plies": 40
+  },
+  "llm": {
+    "provider": "openai",
+    "model": "gpt-6-luna",
+    "temperature": null,
+    "reasoning_effort": "medium",
+    "max_output_tokens": 4000,
+    "max_parallel": 50,
+    "timeout_s": 60,
+    "max_retries": 5
+  },
+  "output": {
+    "keys": [
+      "white",
+      "black"
+    ],
+    "structured": true,
+    "valid_range": [
+      400,
+      3500
+    ],
+    "unparsable": "mean_baseline",
+    "cache_file": "answers.jsonl"
+  },
+  "models": {
+    "runs_dir": "/Users/Shared/DLiP/runs",
+    "replication": "replication_v1_test/test_predictions.parquet",
+    "twist": "twist_lstm_v1_2026-12-08_23-09-17/test_predictions.npz"
+  },
+  "evaluation": {
+    "n_bootstrap": 2000,
+    "ci": 95,
+    "tests_last_ply": [
+      [
+        "text_zero",
+        "replication"
+      ],
+      [
+        "text_few",
+        "replication"
+      ],
+      [
+        "text_zero",
+        "twist"
+      ],
+      [
+        "text_few",
+        "twist"
+      ],
+      [
+        "text_few",
+        "text_zero"
+      ]
+    ],
+    "tests_live": [
+      [
+        "text_zero",
+        "twist"
+      ],
+      [
+        "text_few",
+        "twist"
+      ]
+    ]
+  },
+  "run_date": "2026-12-13T00:07:47"
+}
