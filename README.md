@@ -4,7 +4,7 @@
 
 ## Goal
 
-We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the Elo ratings of both players in a chess game from its moves and clock times.
+We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the Elo ratings of both players in a chess game from its moves and clock times. An Elo rating is a number that measures a player's skill relative to other players.
 
 ## Poster
 
@@ -33,8 +33,8 @@ The original code stores each game as its own pickle file, about 253 GB in total
 ## What we did
 
 1. **Replication** ([`1_replication.ipynb`](notebooks/1_replication.ipynb)): we translated the authors' PyTorch model to Keras and trained it from scratch on our data, with and without clock times.
-2. **Twist** ([`2_twist.ipynb`](notebooks/2_twist.ipynb)): a **live** rating estimate. The original model sees the whole game, including the moves still to come (bidirectional LSTM), before it guesses the ratings, so it only works once the game is over. Our twist model **only sees the moves played so far** (unidirectional LSTM) and gives a new estimate after every move, as a spectator would. It is trained on the average error over all moves, so that its early estimates are good too, not only the final one. We built two versions: **2a** with a unidirectional LSTM, and **2b** with a causal Transformer (3 layers, 4 heads) in place of the LSTM, which also sees only the past moves.
-3. **LLM comparison** ([`3_llm_comparison.ipynb`](notebooks/3_llm_comparison.ipynb)): can a general-purpose LLM, with no training on our data, estimate the ratings as well as our models? We gave OpenAI's GPT-6 Luna (reasoning effort medium) each game as PGN text with the clock times, with player names, ratings and result removed, and asked for both ratings as JSON. There are two variants: **zero-shot** (only the game) and **few-shot** (first three training games of the same time category with their true ratings, around 1100, 1600 and 2100). We tuned the prompt on 100 validation games. Then we ran it on 10,000 test games at the last ply (first 100 plies), and on 1,000 of these games **live**, after plies 1, 5, 10, …, 40: about 39,500 calls in total.
+2. **Twist** ([`2_twist.ipynb`](notebooks/2_twist.ipynb)): a **live** rating estimate. The original model sees the whole game, including the moves still to come (bidirectional LSTM), before it guesses the ratings, so it only works once the game is over. Our twist model **only sees the moves played so far** (unidirectional LSTM) and gives a new estimate after every move, as a viewer would. It is trained on the average error over all moves, so that its early estimates are good too, not only the final one. We built two versions: **2a** with a unidirectional LSTM, and **2b** with a causal Transformer in place of the LSTM, which also sees only the past moves.
+3. **LLM comparison** ([`3_llm_comparison.ipynb`](notebooks/3_llm_comparison.ipynb)): can GPT-6 Luna estimate the ratings as well as our models? We gave OpenAI's GPT-6 Luna the game moves and clock times and asked for both ratings. We used two variants: **zero-shot** (only the test game) and **few-shot** (three games as an example, then the test game). We tuned the prompt on 100 validation games. Then we ran it on 10,000 test games at the **last ply**, and on 1,000 of these games **live**, after plies 1, 5, 10, …, 40.
 
 ## Results
 
@@ -113,4 +113,4 @@ python src/train_twist.py --config notebooks/config/twist_twist_lstm_v1.json
 python src/train_twist.py --config notebooks/config/twist_twist_transformer_v1.json
 ```
 
-The LLM comparison reads the OpenAI API key from the environment variable `OPENAI_API_KEY`; never put it in the notebook.
+The LLM comparison reads the OpenAI API key from the environment variable `OPENAI_API_KEY`.
