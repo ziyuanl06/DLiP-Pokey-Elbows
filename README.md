@@ -71,13 +71,13 @@ We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootst
 
 - **Our models are better**. They beat the LLM by 128–169 Elo (paired t-tests, all p < 0.001, d = 0.5–0.6).
 - **The LLM is barely better than guessing the average rating.** Few-shot beats the mean baseline by 8 Elo in MAE. Zero-shot is worse than the baseline. 
-- **The LLM underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. Giving three game and rating examples in advance help: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
-- **It is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
-- **It does not improve as the game goes on.** From ply 1 to ply 40 the error of twist 2a falls from 327 to 206 Elo. The LLM's stays flat: 330–343 for few-shot, 356–382 for zero-shot. The gap to twist 2a grows from 27 Elo after the first move to 137 Elo after 40 plies (significant at every checkpoint).
+- **The LLM underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. Giving examples in advance helps: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
+- **The LLM is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
+- **It does not improve as the game goes on.** From ply 1 to ply 40 the error of our unidirectional LSTM falls from 327 to 206 Elo. The LLM's slightly increases over time: 330–343 for few-shot, 356–382 for zero-shot.
 
 ### Implications
 
-- **Live tracking of games is possible.** One model, run once per move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the model knows at the end of the game.
+- **Live tracking of games is possible.** Our twist, run move by move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the twist knows at the end of the game.
 - **The estimates are a little rough:** an error of about 200 Elo is useful for telling a beginner from an intermediate or master, not for fine distinctions.
 - **Specialized training matters; a general LLM is no substitute.** Even with examples, GPT-6 Luna is hardly better than guessing the average rating, and more moves do not help it. Our models were trained on 864,000 games and do far better. They are also far cheaper: one forward pass per move, against about 1,300 input and 1,300 output tokens per LLM call.
 
