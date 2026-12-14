@@ -25,7 +25,10 @@ Results come from the full test set. sample_games/ only shows how the input and 
 """
 import argparse
 import sys
+import numpy as np
+import pandas as pd
 from pathlib import Path
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
@@ -69,7 +72,39 @@ def make_test_games():
     # TODO 3: checks: N_TEST rows, no game twice, no missing values, length == min(n_plies, MAX_MOVES),
     #         true ratings equal in both files (np.allclose, atol=0.01: they are float32).
     # TODO 4: save as OUT_DIR / "test_games.parquet" (index=False).
-    raise NotImplementedError("make_test_games")
+    
+    test_pred_path = RUNS_DIR / RUNS["twist_2a"] / "test_predictions.npz"
+    with np.load(test_pred_path) as saved:
+        game_ids = saved["game_ids"]   # (120000,)
+        true = saved["true"]           # (120000, 2): White, Black
+        lengths = saved["lengths"]     # (120000,): plies the model saw, at most 100
+
+    time_cat_path = REPLICATION_TEST_DIR / "test_predictions.parquet"
+
+    time_cat = pd.read_parquet(Path(time_cat_path))
+    info = time_cat.loc[time_cat["clock"], ["game_id", "time_category", "n_plies"]]
+    games = pd.DataFrame({
+        "game_id": game_ids,
+        "white_true": true[:, 0],
+        "black_true": true[:, 1],
+        "length": lengths,
+    })
+
+    games = games.merge(info, on="game_id", how="left", validate="one_to_one")
+
+    assert len(games) == N_TEST
+    assert np.array_equal(games["game_id"], game_ids)     # order unchanged
+    assert games.notna().all().all()                      # every game was found
+    assert (games["length"] == games["n_plies"].clip(upper=MAX_MOVES)).all()
+
+    games.to_parquet(OUT_DIR / "test_games.parquet", index=False)
+
+
+
+    
+
+
+
 
 
 def make_twist_predictions():
@@ -83,7 +118,10 @@ def make_twist_predictions():
     # TODO 4: np.savez_compressed(OUT_DIR / f"pred_{name}.npz", pred=...).
     # TODO 5: load the new file again and compute the MAE at the last ply and over all plies (White and
     #         Black together). Compare with EXPECTED_MAE_LAST and EXPECTED_MAE_ALL_PLIES (TOLERANCE).
-    raise NotImplementedError("make_twist_predictions")
+    
+    for name in ["twist_2a", "twist_2b"]:
+
+
 
 
 def make_replication_predictions():
