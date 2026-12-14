@@ -50,11 +50,10 @@ Test set: 120,000 games. Loss: MAE in Elo, lower is better. Mean baseline (predi
 | Our twist 2b: causal Transformer, with clock (at the last move) | 209 | stopped early after 48 epochs |
 | Our twist 2b (averaged over all moves) | 227 | |
 
-- **Replication vs. the paper:** our loss is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
+- **Replication vs. the paper.** Our loss is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
 - **The twist works as well as the replication.** Seeing only the past moves and training on the average error over all moves costs nothing: at the end of the game, the twist model is even **slightly better** than the bidirectional replication (4.5 Elo, 95% interval 3.8–5.2), and at least as good in every time control.
 - **Good estimates early in the game.** The twist's loss falls quickly with the moves seen and is within 10% of its final loss from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
-- **The Transformer is worse than the LSTM.** The transformer is 4.2 Elo worse than the unidirectional LSTM at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
-- **Training and validation loss** are tracked for all runs (learning curves in `results/*/figures/`).
+- **The Transformer is worse than the LSTM.** The Transformer is 4.2 Elo worse than the unidirectional LSTM at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
 
 ### Results of LLM comparison
 
@@ -73,12 +72,12 @@ We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootst
 - **The LLM is barely better than guessing the average rating.** Few-shot beats the mean baseline by 8 Elo in MAE. Zero-shot is worse than the baseline. 
 - **The LLM underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. Giving examples in advance helps: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
 - **The LLM is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
-- **It does not improve as the game goes on.** From ply 1 to ply 40 the error of our unidirectional LSTM falls from 327 to 206 Elo. The LLM's slightly increases over time: 330–343 for few-shot, 356–382 for zero-shot.
+- **The LLM does not improve as the game goes on.** From ply 1 to ply 40 the error of our unidirectional LSTM falls from 327 to 206 Elo. The LLM's slightly increases over time: 330–343 for few-shot, 356–382 for zero-shot.
 
 ### Implications
 
 - **Live tracking of games is possible.** Our twist, run move by move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the twist knows at the end of the game.
-- **The estimates are a little rough:** an error of about 200 Elo is useful for telling a beginner from an intermediate or master, not for fine distinctions.
+- **The estimates are a little rough.** An error of about 200 Elo is useful for telling a beginner from an intermediate or master, not for fine distinctions.
 - **Specialized training matters; a general LLM is no substitute.** Even with examples, GPT-6 Luna is hardly better than guessing the average rating, and more moves do not help it. Our models were trained on 864,000 games and do far better. They are also far cheaper: one forward pass per move, against about 1,300 input and 1,300 output tokens per LLM call.
 
 ## Repository layout
