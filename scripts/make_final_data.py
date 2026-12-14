@@ -1,0 +1,184 @@
+"""Make the small files that notebooks/final_notebook.ipynb reads, so it runs from a fresh clone.
+
+SKELETON: the steps marked TODO still have to be written.
+
+    conda activate rating_env
+    python scripts/make_final_data.py --list             # show the steps
+    python scripts/make_final_data.py --only test_games  # one step (while writing them)
+    python scripts/make_final_data.py                    # all steps, in order
+
+Input (only on the Mac Studio, only read, never changed):
+    /Users/Shared/DLiP/runs                 final models and test predictions
+    /Users/Shared/DLiP/data                 compact dataset and descriptives
+Output (in git), results/final/:
+    test_games.parquet                      one row per test game; its row order is used by the pred_*.npz files
+    pred_twist_2a.npz, pred_twist_2b.npz    predictions after every ply, 120,000 games
+    pred_replication.parquet                predictions at the last ply, with and without clock
+    pred_replication_per_ply.parquet        predictions after every ply, 20,000 games
+    descriptives_games.parquet              ratings, time control and length of all 1.2 million games
+    checkpoints/<model>/                    best.keras and config.json of the four final models
+    sample_games/                           a few random test games in the compact format
+    manifest.json                           sizes, checksums and number of games
+
+Not called models/ or data/: .gitignore skips folders with those names.
+Results come from the full test set. sample_games/ only shows how the input and the models work.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+RUNS_DIR = Path("/Users/Shared/DLiP/runs")
+DATA_DIR = Path("/Users/Shared/DLiP/data")
+COMPACT_DIR = DATA_DIR / "compact_games"
+OUT_DIR = REPO_ROOT / "results" / "final"
+
+# The final run of each model (name in results/final/: run folder)
+RUNS = {
+    "replication_clock": "replication_v1_clock_2026-12-06_19-08-35",
+    "replication_noclock": "replication_v1_noclock_2026-12-06_19-08-38",
+    "twist_2a": "twist_lstm_v1_2026-12-08_23-09-17",
+    "twist_2b": "twist_transformer_v1_2026-12-11_11-17-42",
+}
+REPLICATION_TEST_DIR = RUNS_DIR / "replication_v1_test"
+
+N_TEST = 120_000
+MAX_MOVES = 100              # plies seen by the models
+SAMPLE_SIZE = 1_000          # games in sample_games/
+SAMPLE_SEED = 2303
+MAX_FILE_MB = 100            # GitHub refuses larger files
+
+# MAE (Elo) from the notebooks, to check that the small files give the same results
+EXPECTED_MAE_LAST = {"replication_clock": 208.81, "replication_noclock": 233.81,
+                     "twist_2a": 204.31, "twist_2b": 208.55}
+EXPECTED_MAE_ALL_PLIES = {"twist_2a": 221.48, "twist_2b": 226.61}
+TOLERANCE = 0.01
+
+
+def make_test_games():
+    """One table with everything about the test games that is not a prediction.
+
+    Columns: game_id, white_true, black_true, time_category, n_plies, length (= min(n_plies, MAX_MOVES)).
+    """
+    # TODO 1: load game_ids, true and lengths from the 2a test_predictions.npz (RUNS["twist_2a"]).
+    #         Keep this row order: make_twist_predictions relies on it.
+    # TODO 2: time_category and n_plies come from REPLICATION_TEST_DIR / "test_predictions.parquet".
+    #         That file has two rows per game (with and without clock): take one, then match on game_id.
+    # TODO 3: checks: N_TEST rows, no game twice, no missing values, length == min(n_plies, MAX_MOVES),
+    #         true ratings equal in both files (np.allclose, atol=0.01: they are float32).
+    # TODO 4: save as OUT_DIR / "test_games.parquet" (index=False).
+    raise NotImplementedError("make_test_games")
+
+
+def make_twist_predictions():
+    """Predictions of 2a and 2b after every ply, rounded to whole rating points (int16)."""
+    # For name in ["twist_2a", "twist_2b"]:
+    # TODO 1: load test_predictions.npz of the run: pred (120000, 100, 2), game_ids, lengths.
+    # TODO 2: check that game_ids has the same order as test_games.parquet (np.array_equal).
+    #         If not, reorder pred: otherwise the predictions end up with the wrong games.
+    # TODO 3: round (np.rint), set the plies after the end of a game to 0, convert to int16.
+    #         The notebook must mask these plies with `length`: 0 is not a prediction.
+    # TODO 4: np.savez_compressed(OUT_DIR / f"pred_{name}.npz", pred=...).
+    # TODO 5: load the new file again and compute the MAE at the last ply and over all plies (White and
+    #         Black together). Compare with EXPECTED_MAE_LAST and EXPECTED_MAE_ALL_PLIES (TOLERANCE).
+    raise NotImplementedError("make_twist_predictions")
+
+
+def make_replication_predictions():
+    """Predictions of the replication: at the last ply (all test games) and after every ply (20,000 games)."""
+    # TODO 1: last ply: REPLICATION_TEST_DIR / "test_predictions.parquet" (5 MB). Keep only game_id, clock,
+    #         white_pred, black_pred; the rest is in test_games.parquet.
+    #         Check N_TEST games for each value of clock, and the MAE against EXPECTED_MAE_LAST.
+    #         Save as pred_replication.parquet.
+    # TODO 2: every ply: "per_move_predictions.parquet" (33 MB). Keep game_id, ply, clock, white_pred,
+    #         black_pred and move_loss (for the blunder analysis in 3.3). Use small types, e.g. int8 for
+    #         ply (at most 100), int16 for the rounded predictions, float32 for move_loss.
+    #         Check that all 20,000 games are in test_games.parquet.
+    #         Save as pred_replication_per_ply.parquet.
+    raise NotImplementedError("make_replication_predictions")
+
+
+def copy_descriptives():
+    """Ratings, time control and length of all 1.2 million games (Table 1), without boards and moves."""
+    # TODO 1: read DATA_DIR / "descriptives" / "descriptives_games.parquet" (6 MB) and check 1,200,000 rows.
+    # TODO 2: compare mean and standard deviation of the ratings with Table 1 of the README (about 1605, 423).
+    # TODO 3: copy it to OUT_DIR (shutil.copy).
+    raise NotImplementedError("copy_descriptives")
+
+
+def copy_checkpoints():
+    """best.keras and config.json of the four final models, for the check in Section 2.3."""
+    # For name, run in RUNS.items():
+    # TODO 1: copy RUNS_DIR / run / "checkpoints" / "best.keras" and RUNS_DIR / run / "config.json"
+    #         to OUT_DIR / "checkpoints" / name. Not last.keras: only best.keras was tested.
+    # TODO 2: check that the copy loads: keras.models.load_model(path, compile=False). Import model_rep and
+    #         model_twist first, because the models use our own layers. Expected parameters of
+    #         2a: 543,554 and 2b: 568,066.
+    raise NotImplementedError("copy_checkpoints")
+
+
+def make_sample_games():
+    """SAMPLE_SIZE random test games in the compact format, so compact_data.load_compact can read them."""
+    # TODO 1: draw SAMPLE_SIZE game IDs from test_games.parquet: np.random.default_rng(SAMPLE_SEED),
+    #         choice(..., replace=False). Purely at random: do not pick "nice" games.
+    # TODO 2: data = compact_data.load_compact(COMPACT_DIR, mmap=True); per game, cut the rows
+    #         compact_data.game_slice(data, game_id) out of boards, clocks and evals and concatenate them.
+    # TODO 3: new offsets: 0 followed by the cumulative sum of the game lengths (int64, SAMPLE_SIZE + 1 values).
+    # TODO 4: games.parquet for these games. game_slice uses game_id as the row number, so game_id must be
+    #         0 ... SAMPLE_SIZE - 1 here. Keep the old one as original_game_id, to find the saved predictions.
+    #         Drop White, Black and file.
+    # TODO 5: save boards.npy, clocks.npy, evals.npy, offsets.npy, games.parquet and manifest.json (required
+    #         by load_compact) in OUT_DIR / "sample_games".
+    # TODO 6: check: load the sample with load_compact and compare some games with the full dataset.
+    raise NotImplementedError("make_sample_games")
+
+
+def write_manifest():
+    """List every file in OUT_DIR with its size and SHA-256, and stop if one is too large for GitHub."""
+    # TODO 1: for every file in OUT_DIR (rglob, without manifest.json): relative path, size, SHA-256.
+    # TODO 2: stop with an error if a file is larger than MAX_FILE_MB.
+    # TODO 3: save manifest.json with this list, RUNS, SAMPLE_SIZE, SAMPLE_SEED and the date.
+    # TODO 4: print the list and the total size (estimate: about 70-110 MB).
+    raise NotImplementedError("write_manifest")
+
+
+# In this order: the steps after test_games need test_games.parquet, and the manifest lists all files
+STEPS = {
+    "test_games": make_test_games,
+    "twist": make_twist_predictions,
+    "replication": make_replication_predictions,
+    "descriptives": copy_descriptives,
+    "checkpoints": copy_checkpoints,
+    "sample": make_sample_games,
+    "manifest": write_manifest,
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Make the files for final_notebook.ipynb (results/final/).")
+    parser.add_argument("--only", choices=STEPS, help="run one step")
+    parser.add_argument("--list", action="store_true", help="show the steps and stop")
+    args = parser.parse_args()
+
+    if args.list:
+        for name, step in STEPS.items():
+            print(f"{name:13s} {step.__doc__.splitlines()[0]}")
+        return
+
+    for folder in (RUNS_DIR, COMPACT_DIR):
+        if not folder.is_dir():
+            sys.exit(f"Missing {folder}: this script only runs on the Mac Studio.")
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    for name in [args.only] if args.only else STEPS:
+        print(f"== {name}")
+        try:
+            STEPS[name]()
+        except NotImplementedError:
+            sys.exit(f"Step '{name}' is still a TODO.")
+
+
+if __name__ == "__main__":
+    main()
