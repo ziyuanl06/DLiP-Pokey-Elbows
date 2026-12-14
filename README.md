@@ -36,9 +36,9 @@ The original code stores each game as its own pickle file, about 253 GB in total
 2. **Twist** ([`2_twist.ipynb`](notebooks/2_twist.ipynb)): a **live** rating estimate. The original model sees the whole game, including the moves still to come (bidirectional LSTM), before it guesses the ratings, so it only works once the game is over. Our twist model **only sees the moves played so far** (unidirectional LSTM) and gives a new estimate after every move, as a viewer would. It is trained on the average error over all moves, so that its early estimates are good too, not only the final one. We built two versions: **2a** with a unidirectional LSTM, and **2b** with a causal Transformer in place of the LSTM, which also sees only the past moves.
 3. **LLM comparison** ([`3_llm_comparison.ipynb`](notebooks/3_llm_comparison.ipynb)): can GPT-6 Luna estimate the ratings as well as our models? We gave OpenAI's GPT-6 Luna the game moves and clock times and asked for both ratings. We used two variants: **zero-shot** (only the test game) and **few-shot** (three games as an example, then the test game). We tuned the prompt on 100 validation games. Then we ran it on 10,000 test games at the **last ply**, and on 1,000 of these games **live**, after plies 1, 5, 10, …, 40.
 
-## Results
+## Results of replication and twist
 
-Test set: 120,000 games. MAE in Elo, lower is better. Mean baseline (predicting the average rating for everyone): 344.
+Test set: 120,000 games. Loss: MAE in Elo, lower is better. Mean baseline (predicting the average rating for everyone): 344.
 
 | Model | Test MAE | Notes |
 |---|---:|---|
@@ -50,15 +50,15 @@ Test set: 120,000 games. MAE in Elo, lower is better. Mean baseline (predicting 
 | Our twist 2b: causal Transformer, with clock (at the last move) | 209 | stopped early after 48 epochs |
 | Our twist 2b (averaged over all moves) | 227 | |
 
-- **Replication vs. the paper:** our error is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
-- **The twist works as well as the replication.** Seeing only the past moves and training on the average error over all moves costs nothing: at the end of the game, the twist model is even slightly better than the bidirectional replication (4.5 Elo, 95% interval 3.8–5.2), and at least as good in every time control.
-- **Good estimates early in the game.** The twist's error falls quickly with the moves seen and is within 10% of its final error from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
-- **The Transformer is no better than the LSTM.** Twist 2b is 4.2 Elo worse than 2a at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
+- **Replication vs. the paper:** our loss is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
+- **The twist works as well as the replication.** Seeing only the past moves and training on the average error over all moves costs nothing: at the end of the game, the twist model is even **slightly better** than the bidirectional replication (4.5 Elo, 95% interval 3.8–5.2), and at least as good in every time control.
+- **Good estimates early in the game.** The twist's loss falls quickly with the moves seen and is within 10% of its final loss from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
+- **The Transformer is worse than the LSTM.** The transformer is 4.2 Elo worse than the unidirectional LSTM at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
 - **Training and validation loss** are tracked for all runs (learning curves in `results/*/figures/`).
 
-### LLM comparison
+### Results of LLM comparison
 
-The same 10,000 test games for every model. MAE in Elo, 95% bootstrap interval. Bias: mean of estimate minus true rating. r: correlation with the true rating.
+We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootstrap interval. Bias: mean of estimate minus true rating. r: correlation with the true rating. We ordered the models in the table from best to worst MAE.
 
 | Model | MAE | 95% interval | Bias | r |
 |---|---:|---:|---:|---:|
@@ -69,8 +69,9 @@ The same 10,000 test games for every model. MAE in Elo, 95% bootstrap interval. 
 | Mean baseline | 344.2 | 339.2–349.0 | −1 | – |
 | LLM, zero-shot | 373.4 | 368.0–378.6 | −229 | 0.38 |
 
-- **The LLM is barely better than guessing the average rating.** Few-shot beats the mean baseline by 8 Elo in MAE but is worse in MSE (180,586 vs. 178,502). Zero-shot is worse than the baseline. Our models are 128–169 Elo better (paired t-tests, all p < 0.001 after Holm correction, d = 0.5–0.6).
-- **It underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. The three examples help: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
+- **Our models are better**. They beat the LLM by 128–169 Elo (paired t-tests, all p < 0.001, d = 0.5–0.6).
+- **The LLM is barely better than guessing the average rating.** Few-shot beats the mean baseline by 8 Elo in MAE. Zero-shot is worse than the baseline. 
+- **The LLM underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. Giving three game and rating examples in advance help: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
 - **It is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
 - **It does not improve as the game goes on.** From ply 1 to ply 40 the error of twist 2a falls from 327 to 206 Elo. The LLM's stays flat: 330–343 for few-shot, 356–382 for zero-shot. The gap to twist 2a grows from 27 Elo after the first move to 137 Elo after 40 plies (significant at every checkpoint).
 
