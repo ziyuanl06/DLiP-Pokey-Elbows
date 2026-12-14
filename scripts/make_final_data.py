@@ -100,28 +100,48 @@ def make_test_games():
     games.to_parquet(OUT_DIR / "test_games.parquet", index=False)
 
 
-
-    
-
-
-
-
-
 def make_twist_predictions():
-    """Predictions of 2a and 2b after every ply, rounded to whole rating points (int16)."""
-    # For name in ["twist_2a", "twist_2b"]:
-    # TODO 1: load test_predictions.npz of the run: pred (120000, 100, 2), game_ids, lengths.
-    # TODO 2: check that game_ids has the same order as test_games.parquet (np.array_equal).
-    #         If not, reorder pred: otherwise the predictions end up with the wrong games.
-    # TODO 3: round (np.rint), set the plies after the end of a game to 0, convert to int16.
-    #         The notebook must mask these plies with `length`: 0 is not a prediction.
-    # TODO 4: np.savez_compressed(OUT_DIR / f"pred_{name}.npz", pred=...).
-    # TODO 5: load the new file again and compute the MAE at the last ply and over all plies (White and
-    #         Black together). Compare with EXPECTED_MAE_LAST and EXPECTED_MAE_ALL_PLIES (TOLERANCE).
-    
+    """Predictions of 2a and 2b after every ply, rounded to whole rating points (int16).
+
+    Same row order as test_games.parquet. Plies after the end of a game are 0: that is not a prediction,
+    so mask them with `length`.
+    """
+    test_games = pd.read_parquet(OUT_DIR / "test_games.parquet")
+    true = test_games[["white_true", "black_true"]].to_numpy()     # (120000, 2)
+
     for name in ["twist_2a", "twist_2b"]:
+        # Load the predictions of the final run
+        test_pred_path = RUNS_DIR / RUNS[name] / "test_predictions.npz"
+        with np.load(test_pred_path) as saved:
+            pred = saved["pred"]           # (120000, 100, 2): after every ply, White and Black
+            game_ids = saved["game_ids"]   # (120000,)
+            lengths = saved["lengths"]     # (120000,): plies the model saw, at most 100
 
+        # Same row order as test_games.parquet
+        if not np.array_equal(game_ids, test_games["game_id"]):
+            rows = pd.Index(game_ids).get_indexer(test_games["game_id"])
+            assert (rows >= 0).all(), f"{name}: some test games have no prediction"
+            pred, game_ids, lengths = pred[rows], game_ids[rows], lengths[rows]
+        assert np.array_equal(game_ids, test_games["game_id"])
+        assert np.array_equal(lengths, test_games["length"])
 
+        # Round, set the plies after the end of the game to 0, and save
+        mask = np.arange(MAX_MOVES)[None, :] < lengths[:, None]    # (120000, 100), True = real ply
+        pred_small = np.rint(pred)
+        pred_small[~mask] = 0
+        out_path = OUT_DIR / f"pred_{name}.npz"
+        np.savez_compressed(out_path, pred=pred_small.astype("int16"))
+
+        # Check the saved file: same MAE as in the notebooks
+        with np.load(out_path) as saved:
+            pred_saved = saved["pred"]
+        abs_err = np.abs(pred_saved - true[:, None, :]).mean(axis=2, dtype="float64")   # (120000, 100)
+        mae_all_plies = abs_err[mask].mean()                                            # real plies only
+        mae_last = abs_err[np.arange(len(lengths)), lengths - 1].mean()                 # last ply of each game
+        print(f"{name}: MAE last ply {mae_last:.2f}, all plies {mae_all_plies:.2f}; "
+              f"{out_path.stat().st_size / 1e6:.1f} MB")
+        assert abs(mae_last - EXPECTED_MAE_LAST[name]) < TOLERANCE, f"{name}: wrong MAE at the last ply"
+        assert abs(mae_all_plies - EXPECTED_MAE_ALL_PLIES[name]) < TOLERANCE, f"{name}: wrong MAE over all plies"
 
 
 def make_replication_predictions():
