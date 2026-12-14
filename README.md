@@ -1,26 +1,10 @@
-# DLiP Project — Pokey Elbows
+# Live Chess Ratings: Estimating Players' Elo Scores Move by Move
 
-## Weather report
-
-🕶️ Good morning. It's December 10th, 2026, and once again... it's a Thursday.
-
-Here in Amsterdam... some low clouds and fog. Rain coming in from the west. It's going to be wet today. And windy. Nine, maybe eleven degrees Celsius. Forty-five to fifty-two Fahrenheit.
-
-I'm wearing dark glasses today because I'm seeing the future - and it's looking very bright.
-
-In the repository, `Leo_twist` came in out of the dark. Pull request number thirty-one. It merged. It's in `main` now. The twist model finished training. We tested it on one hundred twenty thousand games. Test MAE at the last ply: two hundred four Elo. The replication, which saw everything, both directions: two hundred nine.
-
-Looking only backwards... and it came out ahead. Isn't that something.
-
-We're headed towards blue skies and golden sunshine.
-
-Everyone, have a great day!
-
-Leo Liu, David Cleve
+**Team:** Leo Liu, David Cleve
 
 ## Goal
 
-We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the Elo ratings of both players in a chess game from its moves and clock times.
+We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the Elo ratings of both players in a chess game from its moves and clock times. An Elo rating is a number that measures a player's skill relative to other players.
 
 ## Poster
 
@@ -49,29 +33,53 @@ The original code stores each game as its own pickle file, about 253 GB in total
 ## What we did
 
 1. **Replication** ([`1_replication.ipynb`](notebooks/1_replication.ipynb)): we translated the authors' PyTorch model to Keras and trained it from scratch on our data, with and without clock times.
-2. **Twist** ([`2_twist.ipynb`](notebooks/2_twist.ipynb)): a **live** rating estimate. The original model sees the whole game, including the moves still to come (bidirectional LSTM), before it guesses the ratings, so it only works once the game is over. Our twist model **only sees the moves played so far** (unidirectional LSTM) and gives a new estimate after every move, as a spectator would. It is trained on the average error over all moves, so that its early estimates are good too, not only the final one.
+2. **Twist** ([`2_twist.ipynb`](notebooks/2_twist.ipynb)): a **live** rating estimate. The original model sees the whole game, including the moves still to come (bidirectional LSTM), before it guesses the ratings, so it only works once the game is over. Our twist model **only sees the moves played so far** (unidirectional LSTM) and gives a new estimate after every move, as a viewer would. It is trained on the average error over all moves, so that its early estimates are good too, not only the final one. We built two versions: **2a** with a unidirectional LSTM, and **2b** with a causal Transformer in place of the LSTM, which also sees only the past moves.
+3. **LLM comparison** ([`3_llm_comparison.ipynb`](notebooks/3_llm_comparison.ipynb)): can GPT-6 Luna estimate the ratings as well as our models? We gave OpenAI's GPT-6 Luna the game moves and clock times and asked for both ratings. We used two variants: **zero-shot** (only the test game) and **few-shot** (three games as an example, then the test game). We tuned the prompt on 100 validation games. Then we ran it on 10,000 test games at the **last ply**, and on 1,000 of these games **live**, after plies 1, 5, 10, …, 40.
 
-## Results
+## Results of replication and twist
 
-Test set: 120,000 games. MAE in Elo, lower is better. Mean baseline (predicting the average rating for everyone): 344.
+Test set: 120,000 games. Loss: MAE in Elo, lower is better. Mean baseline (predicting the average rating for everyone): 344.
 
 | Model | Test MAE | Notes |
 |---|---:|---|
 | Paper (RatingNet, with clock) | 182 | their data, 2021–2024 |
 | Our **replication** in Keras, bidirectional LSTM, with clock | **209** | stopped early after 43 epochs |
 | Our replication, without clock | 234 | stopped early after 36 epochs |
-| Our **twist:** unidirectional LSTM, with clock (at the last move) | **204** | stopped early after 57 epochs |
-| Our twist (averaged over all moves) | 221 | |
+| Our **twist 2a:** unidirectional LSTM, with clock (at the last move) | **204** | stopped early after 57 epochs |
+| Our twist 2a (averaged over all moves) | 221 | |
+| Our twist 2b: causal Transformer, with clock (at the last move) | 209 | stopped early after 48 epochs |
+| Our twist 2b (averaged over all moves) | 227 | |
 
-- **Replication vs. the paper:** our error is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
-- **The twist works as well as the replication.** Seeing only the past moves and training on the average error over all moves costs nothing: at the end of the game, the twist model is even slightly better than the bidirectional replication (4.5 Elo, 95% interval 3.8–5.2), and at least as good in every time control.
-- **Good estimates early in the game.** The twist's error falls quickly with the moves seen and is within 10% of its final error from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
+- **Replication vs. the paper:** our loss is higher than the paper's in every time control, by 17 (classical) to 36 Elo (bullet).
+- **The twist works as well as the replication.** Seeing only the past moves and training on the average error over all moves costs nothing: at the end of the game, the twist model is even **slightly better** than the bidirectional replication (4.5 Elo, 95% interval 3.8–5.2), and at least as good in every time control.
+- **Good estimates early in the game.** The twist's loss falls quickly with the moves seen and is within 10% of its final loss from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
+- **The Transformer is worse than the LSTM.** The transformer is 4.2 Elo worse than the unidirectional LSTM at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
 - **Training and validation loss** are tracked for all runs (learning curves in `results/*/figures/`).
+
+### Results of LLM comparison
+
+We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootstrap interval. Bias: mean of estimate minus true rating. r: correlation with the true rating. We ordered the models in the table from best to worst MAE.
+
+| Model | MAE | 95% interval | Bias | r |
+|---|---:|---:|---:|---:|
+| Twist 2a (LSTM) | **204.8** | 201.7–208.1 | +16 | 0.80 |
+| Replication, with clock | 208.8 | 205.7–211.9 | −8 | 0.79 |
+| Replication, without clock | 235.5 | 232.1–239.1 | −12 | 0.71 |
+| LLM, few-shot | 336.6 | 331.8–341.5 | −140 | 0.41 |
+| Mean baseline | 344.2 | 339.2–349.0 | −1 | – |
+| LLM, zero-shot | 373.4 | 368.0–378.6 | −229 | 0.38 |
+
+- **Our models are better**. They beat the LLM by 128–169 Elo (paired t-tests, all p < 0.001, d = 0.5–0.6).
+- **The LLM is barely better than guessing the average rating.** Few-shot beats the mean baseline by 8 Elo in MAE. Zero-shot is worse than the baseline. 
+- **The LLM underestimates the players.** The bias is −229 Elo for zero-shot and −140 Elo for few-shot. Giving examples in advance helps: few-shot is 37 Elo better than zero-shot (95% interval 34–40).
+- **The LLM is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
+- **It does not improve as the game goes on.** From ply 1 to ply 40 the error of our unidirectional LSTM falls from 327 to 206 Elo. The LLM's slightly increases over time: 330–343 for few-shot, 356–382 for zero-shot.
 
 ### Implications
 
-- **Live tracking of games is possible.** One model, run once per move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the model knows at the end of the game.
+- **Live tracking of games is possible.** Our twist, run move by move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the twist knows at the end of the game.
 - **The estimates are a little rough:** an error of about 200 Elo is useful for telling a beginner from an intermediate or master, not for fine distinctions.
+- **Specialized training matters; a general LLM is no substitute.** Even with examples, GPT-6 Luna is hardly better than guessing the average rating, and more moves do not help it. Our models were trained on 864,000 games and do far better. They are also far cheaper: one forward pass per move, against about 1,300 input and 1,300 output tokens per LLM call.
 
 ## Repository layout
 
@@ -80,12 +88,13 @@ Test set: 120,000 games. MAE in Elo, lower is better. Mean baseline (predicting 
 | `ratingnet/` | The authors' original PyTorch code, unmodified |
 | `notebooks/0_preprocessing.ipynb` | Data pipeline: pilot and full run, descriptive statistics, compact format, train/val/test split |
 | `notebooks/1_replication.ipynb` | Replication: input pipeline, model, checks, training, test, comparison with the paper |
-| `notebooks/2_twist.ipynb` | Twist: live model, training, error per move, recommended move |
-| `notebooks/3_llm_comparison.ipynb`, `final_notebook.ipynb` | LLM comparison and final report (in progress) |
+| `notebooks/2_twist.ipynb` | Twist: live models 2a (LSTM) and 2b (Transformer), training, error per move, t-tests, recommended move |
+| `notebooks/3_llm_comparison.ipynb` | LLM comparison: prompts, pilot, full run, comparison with our models, t-tests |
+| `notebooks/final_notebook.ipynb` | Final report (in progress) |
 | `notebooks/config/` | Saved configurations of all runs |
-| `src/` | Data loading, models and training: `*_rep.py` (replication), `*_twist.py` (twist), `compact_data.py`, `run_utils.py` |
+| `src/` | Data loading, models and training: `*_rep.py` (replication), `*_twist.py` (twist), `compact_data.py`, `run_utils.py`, `llm_compare.py` (games as PGN, prompts and API calls for the LLM) |
 | `scripts/` | Compact dataset (convert, merge, verify); GPU runs (`setup_gpu.sh`, `gpu_check.py`, `gpu_bench.py`, `sync_runs.sh`, `run_status.sh`) |
-| `results/` | Metrics, training histories and figures of the replication and the twist |
+| `results/` | Metrics, training histories, t-tests and figures of the replication and the twist models (`twist_transformer_v1/` for 2b); LLM answers, prompts and figures in `llm_v1/` |
 | `chat history/` | Exported AI-assistant conversations |
 
 ## Setup
@@ -102,4 +111,7 @@ The full training runs use a rented GPU and a config saved by the notebooks:
 ```bash
 python src/train_rep.py   --config notebooks/config/replication_replication_v1.json [--no-clock]
 python src/train_twist.py --config notebooks/config/twist_twist_lstm_v1.json
+python src/train_twist.py --config notebooks/config/twist_twist_transformer_v1.json
 ```
+
+The LLM comparison reads the OpenAI API key from the environment variable `OPENAI_API_KEY`.
