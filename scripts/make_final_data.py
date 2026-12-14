@@ -155,7 +155,55 @@ def make_replication_predictions():
     #         ply (at most 100), int16 for the rounded predictions, float32 for move_loss.
     #         Check that all 20,000 games are in test_games.parquet.
     #         Save as pred_replication_per_ply.parquet.
-    raise NotImplementedError("make_replication_predictions")
+    test_games = pd.read_parquet(OUT_DIR / "test_games.parquet")
+
+     # Last ply: one file for both models (with and without clock)
+    replication = pd.read_parquet(REPLICATION_TEST_DIR / "test_predictions.parquet")
+    replication = replication[["game_id", "clock", "white_pred", "black_pred"]]
+    out_path = OUT_DIR / "pred_replication.parquet"
+    replication.to_parquet(out_path, index=False)
+
+     # Check the saved file: same MAE as in the notebooks
+    saved = pd.read_parquet(out_path)
+    for name, clock in [("replication_clock", True), ("replication_noclock", False)]:
+        part = saved[saved["clock"] == clock]
+        assert len(part) == N_TEST
+        part = test_games.merge(part, on="game_id", how="left", validate="one_to_one")
+        assert part.notna().all().all()                  # every test game was found
+
+        pred = part[["white_pred", "black_pred"]].to_numpy()
+        true = part[["white_true", "black_true"]].to_numpy()
+        mae = np.abs(pred - true).mean(dtype="float64")
+        print(f"{name}: MAE last ply {mae:.2f}")
+        assert abs(mae - EXPECTED_MAE_LAST[name]) < TOLERANCE, f"{name}: wrong MAE"
+
+    # Every ply: 20,000 games, one row per game, clock setting and ply
+    per_ply = pd.read_parquet(REPLICATION_TEST_DIR / "per_move_predictions.parquet")
+    per_ply = per_ply[["game_id", "ply", "clock", "white_pred", "black_pred", "move_loss"]]
+    per_ply = per_ply.round({"white_pred": 0, "black_pred": 0})      # whole rating points
+    per_ply = per_ply.astype({"game_id": "int32", "ply": "int8", "white_pred": "int16",
+                              "black_pred": "int16", "move_loss": "float32"})
+    out_path = OUT_DIR / "pred_replication_per_ply.parquet"
+    per_ply.to_parquet(out_path, index=False)
+
+    # Check the saved file
+    saved = pd.read_parquet(out_path)
+    assert saved["game_id"].isin(test_games["game_id"]).all()
+    assert (saved.groupby("clock")["game_id"].nunique() == 20_000).all()
+    assert not saved.duplicated(["game_id", "clock", "ply"]).any()
+
+    # The estimate after a game's last ply must be the full-game estimate of TODO 1
+    last = saved.merge(test_games[["game_id", "length"]], on="game_id")
+    last = last[last["ply"] == last["length"]]
+    last = last.merge(replication, on=["game_id", "clock"], suffixes=("", "_full"), validate="one_to_one")
+    assert len(last) == 2 * 20_000
+    diff = np.abs(last[["white_pred", "black_pred"]].to_numpy()
+                  - last[["white_pred_full", "black_pred_full"]].to_numpy())
+    print(f"per ply: {out_path.stat().st_size / 1e6:.1f} MB, largest difference at the last ply {diff.max():.2f}")
+    assert diff.max() < 0.51, "per-ply and full-game predictions do not match"
+
+        
+
 
 
 def copy_descriptives():
