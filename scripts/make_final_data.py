@@ -24,6 +24,7 @@ Not called models/ or data/: .gitignore skips folders with those names.
 Results come from the full test set. sample_games/ only shows how the input and the models work.
 """
 import argparse
+import shutil
 import sys
 import numpy as np
 import pandas as pd
@@ -47,6 +48,7 @@ RUNS = {
 }
 REPLICATION_TEST_DIR = RUNS_DIR / "replication_v1_test"
 
+N_GAMES = 1_200_000
 N_TEST = 120_000
 MAX_MOVES = 100              # plies seen by the models
 SAMPLE_SIZE = 1_000          # games in sample_games/
@@ -58,6 +60,10 @@ EXPECTED_MAE_LAST = {"replication_clock": 208.81, "replication_noclock": 233.81,
                      "twist_2a": 204.31, "twist_2b": 208.55}
 EXPECTED_MAE_ALL_PLIES = {"twist_2a": 221.48, "twist_2b": 226.61}
 TOLERANCE = 0.01
+
+# Number of parameters, to check that the right models were copied
+EXPECTED_PARAMS = {"replication_clock": 759_618, "replication_noclock": 759_618,
+                   "twist_2a": 543_554, "twist_2b": 568_066}
 
 
 def make_test_games():
@@ -208,21 +214,39 @@ def make_replication_predictions():
 
 def copy_descriptives():
     """Ratings, time control and length of all 1.2 million games (Table 1), without boards and moves."""
-    # TODO 1: read DATA_DIR / "descriptives" / "descriptives_games.parquet" (6 MB) and check 1,200,000 rows.
-    # TODO 2: compare mean and standard deviation of the ratings with Table 1 of the README (about 1605, 423).
-    # TODO 3: copy it to OUT_DIR (shutil.copy).
-    raise NotImplementedError("copy_descriptives")
+    source = DATA_DIR / "descriptives" / "descriptives_games.parquet"
+    games = pd.read_parquet(source)
+    assert len(games) == N_GAMES
+    assert games.notna().all().all()
+
+    # Same mean and standard deviation as in the README
+    ratings = games[["white_elo", "black_elo"]].to_numpy()         # (1200000, 2)
+    print(f"ratings: mean {ratings.mean():.1f}, SD {ratings.std():.1f}; mean length {games['n_moves'].mean():.1f} plies")
+    assert abs(ratings.mean() - 1605.0) < 0.1
+    assert abs(ratings.std() - 423.0) < 0.1
+
+    shutil.copy(source, OUT_DIR / source.name)
 
 
 def copy_checkpoints():
     """best.keras and config.json of the four final models, for the check in Section 2.3."""
-    # For name, run in RUNS.items():
-    # TODO 1: copy RUNS_DIR / run / "checkpoints" / "best.keras" and RUNS_DIR / run / "config.json"
-    #         to OUT_DIR / "checkpoints" / name. Not last.keras: only best.keras was tested.
-    # TODO 2: check that the copy loads: keras.models.load_model(path, compile=False). Import model_rep and
-    #         model_twist first, because the models use our own layers. Expected parameters of
-    #         2a: 543,554 and 2b: 568,066.
-    raise NotImplementedError("copy_checkpoints")
+    # Imported here, because TensorFlow is slow to load and only this step needs it.
+    # model_rep and model_twist look unused, but load_model needs them: they define our own layers.
+    import keras
+    import model_rep    # noqa: F401
+    import model_twist  # noqa: F401
+
+    for name, run in RUNS.items():
+        folder = OUT_DIR / "checkpoints" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RUNS_DIR / run / "checkpoints" / "best.keras", folder)    # not last.keras: best.keras was tested
+        shutil.copy(RUNS_DIR / run / "config.json", folder)
+
+        # Check that the copy loads and is the right model
+        model = keras.models.load_model(folder / "best.keras", compile=False)
+        size = (folder / "best.keras").stat().st_size / 1e6
+        print(f"{name}: {model.count_params():,} parameters, {size:.1f} MB")
+        assert model.count_params() == EXPECTED_PARAMS[name], f"{name}: wrong number of parameters"
 
 
 def make_sample_games():
