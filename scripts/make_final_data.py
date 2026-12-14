@@ -1,10 +1,8 @@
 """Make the small files that notebooks/final_notebook.ipynb reads, so it runs from a fresh clone.
 
-SKELETON: the steps marked TODO still have to be written.
-
     conda activate rating_env
     python scripts/make_final_data.py --list             # show the steps
-    python scripts/make_final_data.py --only test_games  # one step (while writing them)
+    python scripts/make_final_data.py --only test_games  # one step
     python scripts/make_final_data.py                    # all steps, in order
 
 Input (only on the Mac Studio, only read, never changed):
@@ -24,6 +22,9 @@ Not called models/ or data/: .gitignore skips folders with those names.
 Results come from the full test set. sample_games/ only shows how the input and the models work.
 """
 import argparse
+import datetime
+import hashlib
+import json
 import shutil
 import sys
 import numpy as np
@@ -33,6 +34,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
+from compact_data import game_slice, load_compact  # noqa: E402
 
 RUNS_DIR = Path("/Users/Shared/DLiP/runs")
 DATA_DIR = Path("/Users/Shared/DLiP/data")
@@ -64,6 +66,13 @@ TOLERANCE = 0.01
 # Number of parameters, to check that the right models were copied
 EXPECTED_PARAMS = {"replication_clock": 759_618, "replication_noclock": 759_618,
                    "twist_2a": 543_554, "twist_2b": 568_066}
+
+# Files that write_manifest expects in OUT_DIR
+EXPECTED_FILES = ["test_games.parquet", "pred_twist_2a.npz", "pred_twist_2b.npz", "pred_replication.parquet",
+                  "pred_replication_per_ply.parquet", "descriptives_games.parquet",
+                  *[f"checkpoints/{name}/{file}" for name in RUNS for file in ("best.keras", "config.json")],
+                  *[f"sample_games/{file}" for file in ("boards.npy", "clocks.npy", "evals.npy", "offsets.npy",
+                                                        "games.parquet", "manifest.json")]]
 
 
 def make_test_games():
@@ -250,28 +259,72 @@ def copy_checkpoints():
 
 
 def make_sample_games():
-    """SAMPLE_SIZE random test games in the compact format, so compact_data.load_compact can read them."""
-    # TODO 1: draw SAMPLE_SIZE game IDs from test_games.parquet: np.random.default_rng(SAMPLE_SEED),
-    #         choice(..., replace=False). Purely at random: do not pick "nice" games.
-    # TODO 2: data = compact_data.load_compact(COMPACT_DIR, mmap=True); per game, cut the rows
-    #         compact_data.game_slice(data, game_id) out of boards, clocks and evals and concatenate them.
-    # TODO 3: new offsets: 0 followed by the cumulative sum of the game lengths (int64, SAMPLE_SIZE + 1 values).
-    # TODO 4: games.parquet for these games. game_slice uses game_id as the row number, so game_id must be
-    #         0 ... SAMPLE_SIZE - 1 here. Keep the old one as original_game_id, to find the saved predictions.
-    #         Drop White, Black and file.
-    # TODO 5: save boards.npy, clocks.npy, evals.npy, offsets.npy, games.parquet and manifest.json (required
-    #         by load_compact) in OUT_DIR / "sample_games".
-    # TODO 6: check: load the sample with load_compact and compare some games with the full dataset.
-    raise NotImplementedError("make_sample_games")
+    """SAMPLE_SIZE random test games in the compact format, so compact_data.load_compact can read them.
+
+    game_id is 0 ... SAMPLE_SIZE - 1 here, because game_slice uses it as the row number.
+    original_game_id is the game_id in test_games.parquet and in the saved predictions.
+    """
+    # Draw the games purely at random
+    test_games = pd.read_parquet(OUT_DIR / "test_games.parquet")
+    rng = np.random.default_rng(SAMPLE_SEED)
+    sample_ids = np.sort(rng.choice(test_games["game_id"].to_numpy(), size=SAMPLE_SIZE, replace=False))
+
+    # Cut their plies out of the full dataset
+    data = load_compact(COMPACT_DIR, mmap=True)                    # mmap: reads only the plies we need
+    slices = [game_slice(data, game_id) for game_id in sample_ids]
+    folder = OUT_DIR / "sample_games"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ["boards", "clocks", "evals"]:
+        np.save(folder / f"{name}.npy", np.concatenate([data[name][plies] for plies in slices]))
+
+    # Game i of the sample = rows offsets[i]:offsets[i + 1]
+    n_plies = [plies.stop - plies.start for plies in slices]
+    offsets = np.concatenate([[0], np.cumsum(n_plies)]).astype("int64")
+    np.save(folder / "offsets.npy", offsets)
+
+    # One row per game, with new game IDs
+    games = data["games"].iloc[sample_ids].drop(columns=["White", "Black", "file"])
+    games = games.rename(columns={"game_id": "original_game_id"}).reset_index(drop=True)
+    games.insert(0, "game_id", np.arange(SAMPLE_SIZE))
+    games.to_parquet(folder / "games.parquet", index=False)
+
+    manifest = {"source": "random sample of the test games", "seed": SAMPLE_SEED,
+                "n_games": SAMPLE_SIZE, "n_plies": int(offsets[-1])}
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2))
+
+    # Check the saved sample: every game is the same as in the full dataset
+    sample = load_compact(folder)
+    assert np.array_equal(sample["games"]["original_game_id"], sample_ids)
+    for game_id, plies in enumerate(slices):
+        for name in ["boards", "clocks", "evals"]:
+            assert np.array_equal(sample[name][game_slice(sample, game_id)], data[name][plies], equal_nan=True), \
+                f"game {game_id}: different {name}"
+    size = sum(file.stat().st_size for file in folder.iterdir()) / 1e6
+    print(f"sample: {SAMPLE_SIZE:,} games, {offsets[-1]:,} plies, {size:.1f} MB")
 
 
 def write_manifest():
     """List every file in OUT_DIR with its size and SHA-256, and stop if one is too large for GitHub."""
-    # TODO 1: for every file in OUT_DIR (rglob, without manifest.json): relative path, size, SHA-256.
-    # TODO 2: stop with an error if a file is larger than MAX_FILE_MB.
-    # TODO 3: save manifest.json with this list, RUNS, SAMPLE_SIZE, SAMPLE_SEED and the date.
-    # TODO 4: print the list and the total size (estimate: about 70-110 MB).
-    raise NotImplementedError("write_manifest")
+    manifest_path = OUT_DIR / "manifest.json"
+    paths = [path for path in sorted(OUT_DIR.rglob("*"))
+             if path.is_file() and path != manifest_path and path.name != ".DS_Store"]
+
+    # Every step must have run
+    names = [path.relative_to(OUT_DIR).as_posix() for path in paths]
+    missing = [name for name in EXPECTED_FILES if name not in names]
+    assert not missing, f"run the other steps first, missing: {missing}"
+
+    files = {}
+    for name, path in zip(names, paths):
+        size_mb = path.stat().st_size / 1e6
+        assert size_mb < MAX_FILE_MB, f"{name} is too large for GitHub: {size_mb:.0f} MB"
+        files[name] = {"bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        print(f"{size_mb:7.2f} MB  {name}")
+    print(f"{sum(file['bytes'] for file in files.values()) / 1e6:7.2f} MB  in total, {len(files)} files")
+
+    manifest = {"created": datetime.date.today().isoformat(), "script": "scripts/make_final_data.py", "runs": RUNS,
+                "sample_size": SAMPLE_SIZE, "sample_seed": SAMPLE_SEED, "files": files}
+    manifest_path.write_text(json.dumps(manifest, indent=2))
 
 
 # In this order: the steps after test_games need test_games.parquet, and the manifest lists all files
