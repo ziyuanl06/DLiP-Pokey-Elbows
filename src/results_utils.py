@@ -10,6 +10,9 @@ Steps:
     error_per_ply        predictions after every ply -> MAE or MSE at ply 1 ... 100 (2a, 2b)
     load_llm_answers     answers.jsonl -> one row per game and variant (full games or live)
     bootstrap_ci         errors per game -> 95% interval of their mean (error bars)
+    paired_test          errors of two models on the same games -> paired t-test (as in notebooks 2 and 3)
+    paired_test_per_ply  the same after every ply, for two models with predictions after every ply
+    holm_correction      p-values of several tests -> Holm-corrected p-values
 
 metric is "mae" (mean absolute error, rating points) or "mse" (mean squared error, rating points²),
 averaged over both players of every game, as in notebooks 1-3.
@@ -27,6 +30,7 @@ from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MAX_PLIES = 100   # plies seen by the models
@@ -148,6 +152,61 @@ def bootstrap_ci(values, n_bootstrap=N_BOOTSTRAP, ci=CI, seed=SEED):
     return float(low), float(high)
 
 
+def paired_test(first, second):
+    """Paired t-test of two models on the same games, as paired_test in notebook 3.
+
+    Args:
+        first, second: error per game of the two models, in the same game order
+            (or pandas Series indexed by game_id: then only the games in both are used).
+
+    Returns:
+        dict with games, difference (mean of first - second; negative = the first model is better),
+        t, p (two-sided, not corrected) and d (mean difference / SD of the differences).
+    """
+    if isinstance(first, pd.Series) and isinstance(second, pd.Series):
+        first, second = first.align(second, join="inner")
+    diff = np.asarray(first, dtype=float) - np.asarray(second, dtype=float)
+    n, mean, sd = len(diff), diff.mean(), diff.std(ddof=1)
+    t = mean / (sd / np.sqrt(n))
+    return {"games": n, "difference": mean, "t": t, "p": 2 * stats.t.sf(abs(t), df=n - 1), "d": mean / sd}
+
+
+def holm_correction(p):
+    """Holm-corrected p-values: smallest p x n, next x (n - 1), ...; never decreasing, at most 1."""
+    p = np.asarray(p, dtype=float)
+    order = np.argsort(p)
+    out = np.empty(len(p))
+    out[order] = np.minimum(np.maximum.accumulate(p[order] * np.arange(len(p), 0, -1)), 1)
+    return out
+
+
+def stars(p):
+    """Significance label of a (corrected) p-value, as in notebooks 2 and 3."""
+    return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else "n.s."
+
+
+def ply_ranges(plies):
+    """Plies as short text, e.g. [1, 4, 5, 6, 100] -> "1, 4-6, 100" (as in notebook 2)."""
+    plies = np.asarray(sorted(plies))
+    if len(plies) == 0:
+        return "none"
+    runs = np.split(plies, np.where(np.diff(plies) > 1)[0] + 1)
+    return ", ".join(f"{r[0]}–{r[-1]}" if len(r) > 1 else f"{r[0]}" for r in runs)
+
+
+def significance_note(tests, ply_column="ply"):
+    """One line that sums up tests at several plies, e.g. "*** at every ply" or "p < .05 at plies 1, 4–100".
+
+    Args:
+        tests: DataFrame with ply_column and p_holm (one row per ply).
+    """
+    labels = tests["p_holm"].map(stars)
+    if labels.nunique() == 1:
+        return f"{labels.iloc[0]} at every ply"
+    significant = tests.loc[tests["p_holm"] < 0.05, ply_column]
+    return f"p < .05 at plies {ply_ranges(significant)}"
+
+
 def error_last_ply(pred_last, test_games, metric="mae"):
     """MAE or MSE at the last ply, over both players.
 
@@ -192,6 +251,32 @@ def error_per_ply(pred, test_games, max_ply=100, metric="mae"):
     z = NormalDist().inv_cdf(0.5 + CI / 200)
     return pd.DataFrame({"ply": np.arange(1, max_ply + 1), "error": mean,
                          "low": mean - z * se, "high": mean + z * se, "n_games": n_games})
+
+
+def paired_test_per_ply(pred_first, pred_second, test_games, max_ply=100, metric="mae"):
+    """Paired t-test after every ply (games still running at that ply), Holm-corrected over the plies.
+
+    Args:
+        pred_first, pred_second: (N, 100, 2) predictions after every ply of two models (e.g. 2a, 2b).
+
+    Returns:
+        DataFrame: ply, games, difference (mean of first - second; negative = first better), t, p, p_holm, stars.
+    """
+    true = true_ratings(test_games)[:, None, :]
+    diff = (error(pred_first[:, :max_ply] - true, metric).mean(axis=2)
+            - error(pred_second[:, :max_ply] - true, metric).mean(axis=2))                # (N, max_ply)
+    real = np.arange(max_ply)[None, :] < test_games["length"].to_numpy()[:, None]
+    n = real.sum(axis=0)
+    masked = np.where(real, diff, np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean, sd = np.nanmean(masked, axis=0), np.nanstd(masked, axis=0, ddof=1)
+        t = mean / (sd / np.sqrt(n))
+    p = 2 * stats.t.sf(np.abs(t), df=np.maximum(n - 1, 1))
+    ok = n > 1
+    p_holm = np.full(max_ply, np.nan)
+    p_holm[ok] = holm_correction(p[ok])
+    return pd.DataFrame({"ply": np.arange(1, max_ply + 1), "games": n, "difference": mean, "t": t, "p": p,
+                         "p_holm": p_holm, "stars": [stars(v) if v == v else "" for v in p_holm]})
 
 
 def load_llm_answers(llm_dir, live=False):

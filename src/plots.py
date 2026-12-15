@@ -55,7 +55,7 @@ MODELS = {
 
 # --- Figures ----------------------------------------------------------------------------
 
-def plot_error_bars(ax, errors, models_cfg, order=None, metric="mae", intervals=None):
+def plot_error_bars(ax, errors, models_cfg, order=None, metric="mae", intervals=None, tests=None):
     """Bars: MAE or MSE at the last ply per model (lower is better).
 
     Args:
@@ -68,6 +68,8 @@ def plot_error_bars(ax, errors, models_cfg, order=None, metric="mae", intervals=
         metric: "mae" or "mse" (axis label only).
         intervals: optional dict model name -> (low, high), e.g. from results_utils.bootstrap_ci;
                    drawn as error bars. Models without an interval (the paper) get none.
+        tests: optional list of (first, second, label), e.g. ("twist_2a", "twist_2b", "***");
+               drawn as brackets above the bars, the first test lowest.
     """
     order = order or list(errors)
     intervals = intervals or {}
@@ -82,12 +84,28 @@ def plot_error_bars(ax, errors, models_cfg, order=None, metric="mae", intervals=
             top = high
         ax.annotate(f"{errors[name]:,.0f}", (i, top), xytext=(0, 4), textcoords="offset points",
                     ha="center", va="bottom")
+
+    # Brackets: each one above the bars it spans (and above the brackets below it)
+    step = 0.09 * max(errors.values())
+    # top of each bar incl. its error bar and its value label (about 0.8 step high)
+    tops = {name: max(errors[name], intervals.get(name, (0, errors[name]))[1]) + 0.8 * step for name in order}
+    level = {}   # bar position -> height already used by brackets
+    for first, second, label in tests or []:
+        i, j = sorted((order.index(first), order.index(second)))
+        y = max(max(tops[order[k]] for k in range(i, j + 1)) + 0.4 * step, *(level.get(k, 0) + step * 0.8 for k in range(i, j + 1)))
+        ax.plot([i, i, j, j], [y - step * 0.25, y, y, y - step * 0.25], color="black", linewidth=1.2)
+        ax.text((i + j) / 2, y, label, ha="center", va="bottom")
+        for k in range(i, j + 1):
+            level[k] = y + step * 0.4
+    if tests:
+        ax.set_ylim(top=max(level.values()) + step * 0.3)
     ax.set_xticks(x, [models_cfg[name]["label"] for name in order])
     ax.set_ylabel(METRICS[metric])
     ax.margins(y=0.12)   # room for the values on top
 
 
-def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metric="mae"):
+def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metric="mae", note=None,
+                       points=None, points_suffix="", curves_suffix=""):
     """Lines: MAE or MSE after each ply (live estimation).
 
     Args:
@@ -98,25 +116,44 @@ def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metr
         reference: optional dict model name -> error for horizontal lines
                    (e.g. the replication at the last ply, the mean baseline).
         metric: "mae" or "mse" (axis label only).
+        note: optional text in the lower left corner, e.g. the t-test result
+              ("2a vs. 2b (paired t-test, Holm): p < .05 at plies 1, 4–100").
+        points: optional DataFrame (model, max_plies, error, low, high) of models known only at some plies
+                (the LLM at the live cut-off plies): drawn as markers with error bars.
+        points_suffix: added to the legend label of the points, e.g. " (1,000 games)".
+        curves_suffix: added to the legend label of the lines, e.g. " (120,000 games)".
+        With points, the legend and the note go outside the plot (right): the plot is full.
 
     A shaded band shows the 95% interval per ply (columns low, high), if the curve has them.
     """
     for name, curve in curves.items():
         curve = curve[curve["ply"] <= max_ply]
         color = models_cfg[name]["color"]
-        ax.plot(curve["ply"], curve["error"], color=color, label=models_cfg[name]["label"])
+        ax.plot(curve["ply"], curve["error"], color=color, label=models_cfg[name]["label"] + curves_suffix)
         if {"low", "high"} <= set(curve.columns):
             ax.fill_between(curve["ply"], curve["low"], curve["high"], color=color, alpha=0.25, linewidth=0)
+    for name, curve in (points.groupby("model", sort=False) if points is not None else []):
+        curve = curve[curve["max_plies"] <= max_ply]
+        yerr = [curve["error"] - curve["low"], curve["high"] - curve["error"]] if "low" in curve else None
+        ax.errorbar(curve["max_plies"], curve["error"], yerr=yerr, marker="o", capsize=4, linewidth=1.5,
+                    linestyle=":", color=models_cfg[name]["color"], label=models_cfg[name]["label"] + points_suffix)
     for name, value in (reference or {}).items():
         label = models_cfg[name]["label"] + ("" if name == "baseline" else " (last ply)")
         ax.axhline(value, color=models_cfg[name]["color"], linestyle="--", linewidth=1.5, label=label)
-    ax.set_xlim(1, max_ply)
+    if note and points is not None:
+        ax.text(1.02, 0.30, note, transform=ax.transAxes, ha="left", va="top", fontsize="small")
+    elif note:
+        ax.text(0.02, 0.03, note, transform=ax.transAxes, ha="left", va="bottom", fontsize="small")
+    ax.set_xlim(0 if points is not None else 1, max_ply)
     ax.set_xlabel("Ply")
     ax.set_ylabel(METRICS[metric])
-    ax.legend(frameon=False)
+    if points is not None:   # many entries: outside, so the lines stay visible
+        ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+    else:
+        ax.legend(frameon=False)
 
 
-def plot_live_llm(ax, live_errors, models_cfg, metric="mae"):
+def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None):
     """Lines with markers: live MAE or MSE of the LLM (zero-/few-shot) and 2a at the cut-off plies.
 
     Args:
@@ -126,6 +163,7 @@ def plot_live_llm(ax, live_errors, models_cfg, metric="mae"):
                      (cut-off plies 1, 5, 10, 12, 14, 16, 18, 20, 30, 40; 1,000 games).
         models_cfg: plots.MODELS (= CONFIG["models"]).
         metric: "mae" or "mse" (axis label only).
+        note: optional text below the legend (outside the plot, right), e.g. the t-test results.
     """
     for name, curve in live_errors.groupby("model", sort=False):
         yerr = None
@@ -133,6 +171,8 @@ def plot_live_llm(ax, live_errors, models_cfg, metric="mae"):
             yerr = [curve["error"] - curve["low"], curve["high"] - curve["error"]]
         ax.errorbar(curve["max_plies"], curve["error"], yerr=yerr, marker="o", capsize=4,
                     color=models_cfg[name]["color"], label=models_cfg[name]["label"])
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))   # outside: the lines fill the plot
+    if note:
+        ax.text(1.02, 0.35, note, transform=ax.transAxes, ha="left", va="top", fontsize="small")
     ax.set_xlabel("Plies seen")
     ax.set_ylabel(METRICS[metric])
-    ax.legend(frameon=False)
