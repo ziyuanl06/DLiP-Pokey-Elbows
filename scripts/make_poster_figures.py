@@ -16,6 +16,12 @@ Error bars: 95% intervals of the mean. Bars and the live figure: percentile boot
 (2,000 draws, seed 2303, as in notebooks 2 and 3); per ply: mean ± 1.96 SE. The paper's bar has none
 (only its mean is published). All figures: about 10 seconds.
 
+Paired t-tests on the error per game (same games for both models), Holm-corrected within each figure,
+as in notebooks 2 and 3: * p < .05, ** p < .01, *** p < .001, n.s. not significant.
+    bars       the pairs in BAR_TESTS (pairs with an LLM: only the LLM's games)
+    per_ply    2a vs. 2b after every ply (Holm over the 100 plies): note in the lower left
+    live_llm   each LLM variant vs. 2a at every cut-off ply (Holm over all of them): note below the legend
+
 With --time-control, the title gives the number of games: small time controls (ultrabullet:
 863 test games, about 70 LLM games) give noisy numbers.
 
@@ -44,6 +50,10 @@ OUT_DIR = REPO_ROOT / "results" / "poster"
 
 MODELS_CFG = plots.MODELS   # the same labels and colors as in the final notebook
 
+# Tests shown as brackets in the bar figure (paired t-tests, Holm over these): change freely
+BAR_TESTS = [("replication_clock", "twist_2a"), ("twist_2a", "twist_2b"),
+             ("text_few", "text_zero"), ("text_few", "baseline")]
+
 
 def title(time_category, n_games):
     """Figure title: time control and number of games; None (no title) for all games."""
@@ -53,26 +63,35 @@ def title(time_category, n_games):
 def fig_bars(data, metric="mae", time_category=None):
     """Bars: error at the last ply of all models (paper and replication: up to 120,000 test games; LLM: up to 10,000)."""
     test_games = data["test_games"]
-    per_game = {"replication_clock": results_utils.game_errors(data["replication_clock"], test_games, metric)}
+    ids = test_games["game_id"]
+    per_game = {"replication_clock": pd.Series(results_utils.game_errors(data["replication_clock"], test_games, metric), index=ids)}
     for name in ["twist_2a", "twist_2b"]:
-        per_game[name] = results_utils.game_errors(results_utils.last_ply(data[name], test_games), test_games, metric)
+        pred = results_utils.last_ply(data[name], test_games)
+        per_game[name] = pd.Series(results_utils.game_errors(pred, test_games, metric), index=ids)
 
     answers = results_utils.load_llm_answers(LLM_DIR)
     answers = answers[answers["game_id"].isin(test_games["game_id"])]   # only the selected time control
     true = test_games.set_index("game_id")[["white_true", "black_true"]]
     for variant, rows in answers.groupby("variant"):
         diff = rows[["white", "black"]].to_numpy() - true.loc[rows["game_id"]].to_numpy()
-        per_game[variant] = results_utils.error(diff, metric).mean(axis=1)
+        per_game[variant] = pd.Series(results_utils.error(diff, metric).mean(axis=1), index=rows["game_id"].to_numpy())
 
     baseline = np.full((len(test_games), 2), results_utils.train_mean())
-    per_game["baseline"] = results_utils.game_errors(baseline, test_games, metric)
+    per_game["baseline"] = pd.Series(results_utils.game_errors(baseline, test_games, metric), index=ids)
 
     errors = {"original": results_utils.paper_error(time_category, metric)["original"]}
     errors.update({name: float(values.mean()) for name, values in per_game.items()})
     intervals = {name: results_utils.bootstrap_ci(values) for name, values in per_game.items()}
 
-    fig, ax = plt.subplots(figsize=(13, 6))
+    # Paired t-tests on the games both models have (with an LLM: the LLM's games), Holm over BAR_TESTS
+    tests = pd.DataFrame([{"first": a, "second": b, **results_utils.paired_test(per_game[a], per_game[b])}
+                          for a, b in BAR_TESTS])
+    tests["p_holm"] = results_utils.holm_correction(tests["p"])
+    print(tests.round(4).to_string(index=False))
+
+    fig, ax = plt.subplots(figsize=(13, 7.5))
     plots.plot_error_bars(ax, errors, MODELS_CFG, metric=metric, intervals=intervals,
+                          tests=[(r.first, r.second, results_utils.stars(r.p_holm)) for r in tests.itertuples()],
                           order=["original", "replication_clock", "twist_2a", "twist_2b", "text_few", "text_zero", "baseline"])
     ax.tick_params(axis="x", labelrotation=20)
     n_llm = answers["game_id"].nunique()
@@ -89,8 +108,11 @@ def fig_per_ply(data, metric="mae", time_category=None):
     reference = {"replication_clock": results_utils.error_last_ply(data["replication_clock"], test_games, metric),
                  "baseline": results_utils.error_last_ply(baseline, test_games, metric)}
 
+    tests = results_utils.paired_test_per_ply(data["twist_2a"], data["twist_2b"], test_games, metric=metric)
+
     fig, ax = plt.subplots(figsize=(12, 6))
-    plots.plot_error_per_ply(ax, curves, MODELS_CFG, max_ply=100, reference=reference, metric=metric)
+    note = "2a vs. 2b (paired t-test, Holm): " + results_utils.significance_note(tests)
+    plots.plot_error_per_ply(ax, curves, MODELS_CFG, max_ply=100, reference=reference, metric=metric, note=note)
     ax.set_title(title(time_category, len(test_games)))
     return fig
 
@@ -118,11 +140,19 @@ def fig_live_llm(data, metric="mae", time_category=None):
             rows.append({"model": model, "max_plies": plies_seen, "error": group[column].mean(), "low": low, "high": high})
     live_errors = pd.DataFrame(rows)
 
+    # Each LLM variant vs. 2a at every cut-off ply (same games and plies), Holm over all these tests
+    tests = pd.DataFrame([{"model": model, "max_plies": plies_seen, **results_utils.paired_test(group["error"], group["error_2a"])}
+                          for model, table in [("text_few", few), ("text_zero", zero)]
+                          for plies_seen, group in table.groupby("max_plies")])
+    tests["p_holm"] = results_utils.holm_correction(tests["p"])
+    note = "vs. 2a (paired t-test, Holm):\n" + "\n".join(
+        f"{MODELS_CFG[model]['label']}: {results_utils.significance_note(group, 'max_plies')}"
+        for model, group in tests.groupby("model", sort=False))
+
     fig, ax = plt.subplots(figsize=(12, 6))
-    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric)
     ax.axhline(few["error_base"].mean(), color=MODELS_CFG["baseline"]["color"], linestyle="--", linewidth=1.5,
                label=MODELS_CFG["baseline"]["label"])
-    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))   # outside: the lines fill the plot
+    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric, note=note)
     ax.set_title(title(time_category, answers["game_id"].nunique()))
     return fig
 
