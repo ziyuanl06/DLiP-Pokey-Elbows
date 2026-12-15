@@ -13,6 +13,7 @@ Steps:
     paired_test          errors of two models on the same games -> paired t-test (as in notebooks 2 and 3)
     paired_test_per_ply  the same after every ply, for two models with predictions after every ply
     holm_correction      p-values of several tests -> Holm-corrected p-values
+    recommended_ply      predictions after every ply -> first ply from which the estimate is good enough
 
 metric is "mae" (mean absolute error, rating points) or "mse" (mean squared error, rating points²),
 averaged over both players of every game, as in notebooks 1-3.
@@ -277,6 +278,34 @@ def paired_test_per_ply(pred_first, pred_second, test_games, max_ply=100, metric
     p_holm[ok] = holm_correction(p[ok])
     return pd.DataFrame({"ply": np.arange(1, max_ply + 1), "games": n, "difference": mean, "t": t, "p": p,
                          "p_holm": p_holm, "stars": [stars(v) if v == v else "" for v in p_holm]})
+
+
+ACCEPTABLE_FACTOR = 1.10   # the rule of notebook 2, fixed before the test set was evaluated
+
+
+def recommended_ply(pred, test_games, factor=ACCEPTABLE_FACTOR, max_ply=100, metric="mae"):
+    """The recommendation of notebook 2 (Section 7): the first ply t from which
+    error(t) <= factor x error_final(t) holds at every later ply.
+
+    error_final(t) = the error of the same games (those still running at ply t) at their own last ply,
+    so each model is compared with its own final error. Notebook 2: 2a from ply 18 (MAE 223.9),
+    2b from ply 19 (MAE 228.4). The rule was fixed for the MAE.
+
+    Returns:
+        ply: the recommended ply (None if the rule only holds at the end),
+        curve: DataFrame ply, error, final, threshold (= factor x final), n_games.
+    """
+    curve = error_per_ply(pred, test_games, max_ply=max_ply, metric=metric)
+    last = game_errors(last_ply(pred, test_games), test_games, metric)
+    length = test_games["length"].to_numpy()
+    curve["final"] = [last[length >= t].mean() if (length >= t).any() else np.nan for t in curve["ply"]]
+    curve["threshold"] = factor * curve["final"]
+    bad = np.flatnonzero(~(curve["error"] <= curve["threshold"]).to_numpy())   # NaN counts as bad
+    if len(bad) == 0:
+        ply = 1
+    else:
+        ply = int(bad[-1]) + 2 if bad[-1] + 1 < len(curve) else None
+    return ply, curve
 
 
 def load_llm_answers(llm_dir, live=False):
