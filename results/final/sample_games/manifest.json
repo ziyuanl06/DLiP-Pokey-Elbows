@@ -1,0 +1,6 @@
+{
+  "source": "random sample of the test games",
+  "seed": 2303,
+  "n_games": 1000,
+  "n_plies": 65795
+}
