@@ -104,7 +104,8 @@ def plot_error_bars(ax, errors, models_cfg, order=None, metric="mae", intervals=
     ax.margins(y=0.12)   # room for the values on top
 
 
-def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metric="mae", note=None):
+def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metric="mae", note=None,
+                       points=None, points_suffix="", curves_suffix=""):
     """Lines: MAE or MSE after each ply (live estimation).
 
     Args:
@@ -115,27 +116,41 @@ def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metr
         reference: optional dict model name -> error for horizontal lines
                    (e.g. the replication at the last ply, the mean baseline).
         metric: "mae" or "mse" (axis label only).
-
         note: optional text in the lower left corner, e.g. the t-test result
               ("2a vs. 2b (paired t-test, Holm): p < .05 at plies 1, 4–100").
+        points: optional DataFrame (model, max_plies, error, low, high) of models known only at some plies
+                (the LLM at the live cut-off plies): drawn as markers with error bars.
+        points_suffix: added to the legend label of the points, e.g. " (1,000 games)".
+        curves_suffix: added to the legend label of the lines, e.g. " (120,000 games)".
+        With points, the legend and the note go outside the plot (right): the plot is full.
 
     A shaded band shows the 95% interval per ply (columns low, high), if the curve has them.
     """
     for name, curve in curves.items():
         curve = curve[curve["ply"] <= max_ply]
         color = models_cfg[name]["color"]
-        ax.plot(curve["ply"], curve["error"], color=color, label=models_cfg[name]["label"])
+        ax.plot(curve["ply"], curve["error"], color=color, label=models_cfg[name]["label"] + curves_suffix)
         if {"low", "high"} <= set(curve.columns):
             ax.fill_between(curve["ply"], curve["low"], curve["high"], color=color, alpha=0.25, linewidth=0)
+    for name, curve in (points.groupby("model", sort=False) if points is not None else []):
+        curve = curve[curve["max_plies"] <= max_ply]
+        yerr = [curve["error"] - curve["low"], curve["high"] - curve["error"]] if "low" in curve else None
+        ax.errorbar(curve["max_plies"], curve["error"], yerr=yerr, marker="o", capsize=4, linewidth=1.5,
+                    linestyle=":", color=models_cfg[name]["color"], label=models_cfg[name]["label"] + points_suffix)
     for name, value in (reference or {}).items():
         label = models_cfg[name]["label"] + ("" if name == "baseline" else " (last ply)")
         ax.axhline(value, color=models_cfg[name]["color"], linestyle="--", linewidth=1.5, label=label)
-    if note:
+    if note and points is not None:
+        ax.text(1.02, 0.30, note, transform=ax.transAxes, ha="left", va="top", fontsize="small")
+    elif note:
         ax.text(0.02, 0.03, note, transform=ax.transAxes, ha="left", va="bottom", fontsize="small")
-    ax.set_xlim(1, max_ply)
+    ax.set_xlim(0 if points is not None else 1, max_ply)
     ax.set_xlabel("Ply")
     ax.set_ylabel(METRICS[metric])
-    ax.legend(frameon=False)
+    if points is not None:   # many entries: outside, so the lines stay visible
+        ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+    else:
+        ax.legend(frameon=False)
 
 
 def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None):
