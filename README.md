@@ -55,7 +55,7 @@ Test set: 120,000 games. Loss: MAE in Elo, lower is better. Mean baseline (predi
 - **Good estimates early in the game.** The twist's loss falls quickly with the moves seen and is within 10% of its final loss from **ply 18** (move 9) on. The bidirectional replication, given the same partial games, needs ply 27.
 - **The Transformer is worse than the LSTM.** The Transformer is 4.2 Elo worse than the unidirectional LSTM at the last move (95% interval 3.6–4.9) and 5.1 Elo worse averaged over all moves. At the last move it is level with the replication (difference −0.3, 95% interval −1.0 to 0.4).
 
-### Results of LLM comparison
+## Results of LLM comparison
 
 We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootstrap interval. Bias: mean of estimate minus true rating. r: correlation with the true rating. We ordered the models in the table from best to worst MAE.
 
@@ -74,7 +74,7 @@ We used the same 10,000 test games for every model. Loss: MAE in Elo, 95% bootst
 - **The LLM is worst in fast games.** In bullet its MAE is 426 (few-shot) and 492 (zero-shot), against a baseline of 366. In ultrabullet it is 442 and 662. It beats the baseline only in blitz and rapid.
 - **The LLM does not improve as the game goes on.** From ply 1 to ply 40 the error of our unidirectional LSTM falls from 327 to 206 Elo. The LLM's slightly increases over time: 330–343 for few-shot, 356–382 for zero-shot.
 
-### Implications
+## Implications
 
 - **Live tracking of games is possible.** Our twist, run move by move, can show both players' estimated ratings during the game, e.g. for viewers of a live broadcast or for spotting a mismatched pairing of players. After about 9 moves the estimate is close to what the twist knows at the end of the game.
 - **The estimates are a little rough.** An error of about 200 Elo is useful for telling a beginner from an intermediate or master, not for fine distinctions.
