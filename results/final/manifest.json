@@ -1,0 +1,94 @@
+{
+  "created": "2026-12-15",
+  "script": "scripts/make_final_data.py",
+  "runs": {
+    "replication_clock": "replication_v1_clock_2026-12-06_19-08-35",
+    "replication_noclock": "replication_v1_noclock_2026-12-06_19-08-38",
+    "twist_2a": "twist_lstm_v1_2026-12-08_23-09-17",
+    "twist_2b": "twist_transformer_v1_2026-12-11_11-17-42"
+  },
+  "sample_size": 1000,
+  "sample_seed": 2303,
+  "files": {
+    "checkpoints/replication_clock/best.keras": {
+      "bytes": 9281225,
+      "sha256": "dac0275cb3d725f258b33b7cf8ad27915636162d0a0e5a784a4c7b022eab6550"
+    },
+    "checkpoints/replication_clock/config.json": {
+      "bytes": 1515,
+      "sha256": "2e438ff4b81fbf66cd9848de11728dda3b484eb3a6bf474b378ad297e84498b7"
+    },
+    "checkpoints/replication_noclock/best.keras": {
+      "bytes": 9281225,
+      "sha256": "6f6554834a7971e418996c56c02e5cc5194f0e98ac797e24fa97bf6979bc7a38"
+    },
+    "checkpoints/replication_noclock/config.json": {
+      "bytes": 1520,
+      "sha256": "2b6a433ab312a920b82c36e5795070fc3c64465b15f66d7d6c6a957be19f5597"
+    },
+    "checkpoints/twist_2a/best.keras": {
+      "bytes": 6653902,
+      "sha256": "aead698a14e1d5877d4eb71e92ce5a6ff1f2bb9827b0ac7bc11f47abc9eb2c36"
+    },
+    "checkpoints/twist_2a/config.json": {
+      "bytes": 1498,
+      "sha256": "815da18d8c310d9f926e7cc873f9f8884dc17aa4ebdc3ddeedd300cccc56d41c"
+    },
+    "checkpoints/twist_2b/best.keras": {
+      "bytes": 7106418,
+      "sha256": "87221b881ba1c95eee4ec7c8fc5fdf32f247e113c8d2910f1078090050fd4967"
+    },
+    "checkpoints/twist_2b/config.json": {
+      "bytes": 1688,
+      "sha256": "60ec0ca39212b9b49776db1e57a5840cdd8cd6d9597f24143851c8d1a7260d04"
+    },
+    "descriptives_games.parquet": {
+      "bytes": 6448523,
+      "sha256": "70f3374f39a10e7394117aac4749fedb11c6580655ac5831adf051086393273c"
+    },
+    "pred_replication.parquet": {
+      "bytes": 4027479,
+      "sha256": "6123dff6b11f7fb47b5007176a311d7e265a5d3e39e1842ceba8edcd1c2785dc"
+    },
+    "pred_replication_per_ply.parquet": {
+      "bytes": 11675371,
+      "sha256": "b5136e54de06110f47822061ff6a6e3c4f2deda9d8b1676f4b9ca4fadb396edc"
+    },
+    "pred_twist_2a.npz": {
+      "bytes": 16313470,
+      "sha256": "d3793586452ed13861a19d78c08ea72b86b9f743a46c0763cc5b1ac406241eac"
+    },
+    "pred_twist_2b.npz": {
+      "bytes": 16556235,
+      "sha256": "8eacdaa2c9ef8d7c5e753f6493498cd63c998391537f8db9ed2cd450a3c7f2a2"
+    },
+    "sample_games/boards.npy": {
+      "bytes": 4211008,
+      "sha256": "94b62fe14042427c7d983356a6caa948bfd8dbd6959273a2feff9f5647ee3c75"
+    },
+    "sample_games/clocks.npy": {
+      "bytes": 263308,
+      "sha256": "2219aa3d58acdb83145a9c23d361ca3ae60834e9ef8a134cb0b435cc24eebdc6"
+    },
+    "sample_games/evals.npy": {
+      "bytes": 263308,
+      "sha256": "8c6826d7a335bcfe5294dec15a808e38575664c2aac3ce258e70f6ed0e532c31"
+    },
+    "sample_games/games.parquet": {
+      "bytes": 214247,
+      "sha256": "0d503818e99c9161f21975bf5a3454e1747a0be339792b6276e77858f9a78eed"
+    },
+    "sample_games/manifest.json": {
+      "bytes": 104,
+      "sha256": "a8148960edae4b6d8db2a05e90df5bbcf43c9ad1734a1530a14961a8779af5d5"
+    },
+    "sample_games/offsets.npy": {
+      "bytes": 8136,
+      "sha256": "a122cb903d6ee5750d81fe5ce2606a502bb01ea30d3568707b87aefa751b932e"
+    },
+    "test_games.parquet": {
+      "bytes": 1497933,
+      "sha256": "7a42d87a19a3f5041334ce6f33d26e568ea19ec6fedd2d82bff3268bdf2f89cc"
+    }
+  }
+}
