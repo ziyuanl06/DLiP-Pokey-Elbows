@@ -1,4 +1,4 @@
-"""Make the poster figures from the saved results, in poster style, as PDF.
+"""Make the poster figures from the saved results, in poster style, as PNG (300 dpi).
 
     conda activate rating_env
     python scripts/make_poster_figures.py --list                       # show the figures
@@ -6,10 +6,11 @@
     python scripts/make_poster_figures.py --only bars                  # one figure
     python scripts/make_poster_figures.py --metric mse                 # MSE instead of MAE
     python scripts/make_poster_figures.py --time-control blitz         # only blitz games
+    python scripts/make_poster_figures.py --dpi 600 --format jpg       # other resolution or format
 
 Input (in git): results/final/, results/llm_v1/. No model is run; takes seconds.
-Output: results/poster/<figure>_<metric>[_<time control>].pdf, e.g. bars_mae.pdf, per_ply_mse_blitz.pdf
-(vector: stays sharp at any size on the poster).
+Output: results/poster/<figure>_<metric>[_<time control>].<format>, e.g. bars_mae.png, per_ply_mse_blitz.png
+(300 dpi: about 28 x 15 cm in print at full sharpness; use --dpi 600 for larger, or --format pdf for vector).
 
 Error bars: 95% intervals of the mean. Bars and the live figure: percentile bootstrap over games
 (2,000 draws, seed 2303, as in notebooks 2 and 3); per ply: mean ± 1.96 SE. The paper's bar has none
@@ -139,6 +140,8 @@ def main():
     parser.add_argument("--only", choices=FIGURES, help="make only this figure")
     parser.add_argument("--metric", choices=results_utils.METRICS, default="mae", help="error measure (default: mae)")
     parser.add_argument("--time-control", choices=TIME_CATEGORIES, help="only games of this time control (default: all)")
+    parser.add_argument("--format", choices=["png", "jpg", "pdf"], default="png", help="file format (default: png)")
+    parser.add_argument("--dpi", type=int, default=300, help="resolution of png / jpg (default: 300, print quality)")
     args = parser.parse_args()
 
     if args.list:
@@ -154,8 +157,8 @@ def main():
     for name in [args.only] if args.only else FIGURES:
         with plt.rc_context(plots.POSTER_STYLE):
             fig = FIGURES[name](data, metric=args.metric, time_category=args.time_control)
-            path = OUT_DIR / f"{name}{suffix}.pdf"
-            fig.savefig(path, bbox_inches="tight")
+            path = OUT_DIR / f"{name}{suffix}.{args.format}"
+            fig.savefig(path, bbox_inches="tight", dpi=args.dpi, facecolor="white")   # white, not transparent
             plt.close(fig)
         print(f"saved {path}")
 
