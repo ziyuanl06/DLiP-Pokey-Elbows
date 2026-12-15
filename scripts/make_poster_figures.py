@@ -22,6 +22,9 @@ as in notebooks 2 and 3: * p < .05, ** p < .01, *** p < .001, n.s. not significa
     per_ply    2a vs. 2b after every ply (Holm over the 100 plies) and each LLM variant vs. 2a: note in the lower left
     live_llm   each LLM variant vs. 2a at every cut-off ply (Holm over all of them): note below the legend
 
+Recommendation (notebook 2, Section 7): the first ply t from which MAE(t) <= 1.10 x MAE_final(t) at every
+later ply; MAE_final(t) = the MAE of the games still running at t, at their own last ply.
+
 With --time-control, the title gives the number of games: small time controls (ultrabullet:
 863 test games, about 70 LLM games) give noisy numbers.
 
@@ -104,7 +107,8 @@ def live_llm(data, metric="mae"):
     """LLM (live part) and 2a on the same (game, ply) pairs: errors with 95% intervals, and the t-tests vs. 2a.
 
     Returns:
-        live_errors: DataFrame model, max_plies, error, low, high (models twist_2a, text_few, text_zero)
+        live_errors: DataFrame model, max_plies, error, low, high (models twist_2a, twist_2b, text_few, text_zero;
+                     2b only for comparison: the planned tests are each LLM variant vs. 2a, as in notebook 3)
         tests:       DataFrame model, max_plies, games, difference, t, p, d, p_holm (each LLM variant vs. 2a)
         baseline:    error of the mean baseline on the same pairs
         n_games:     number of live games
@@ -119,12 +123,14 @@ def live_llm(data, metric="mae"):
     # error per (game, ply): White and Black averaged; 2a and the baseline on the same (game, ply) pairs as the LLM
     answers["error"] = results_utils.error(answers[["white", "black"]].to_numpy() - true, metric).mean(axis=1)
     answers["error_2a"] = results_utils.error(data["twist_2a"][rows, plies - 1] - true, metric).mean(axis=1)
+    answers["error_2b"] = results_utils.error(data["twist_2b"][rows, plies - 1] - true, metric).mean(axis=1)
     answers["error_base"] = results_utils.error(results_utils.train_mean() - true, metric).mean(axis=1)
 
     few = answers[answers["variant"] == "text_few"]   # one row per (game, ply)
     zero = answers[answers["variant"] == "text_zero"]
     rows = []
-    for model, table, column in [("twist_2a", few, "error_2a"), ("text_few", few, "error"), ("text_zero", zero, "error")]:
+    for model, table, column in [("twist_2a", few, "error_2a"), ("twist_2b", few, "error_2b"),
+                                 ("text_few", few, "error"), ("text_zero", zero, "error")]:
         for plies_seen, group in table.groupby("max_plies"):
             low, high = results_utils.bootstrap_ci(group[column])
             rows.append({"model": model, "max_plies": plies_seen, "error": group[column].mean(), "low": low, "high": high})
@@ -153,7 +159,7 @@ def fig_per_ply(data, metric="mae", time_category=None):
     tests = results_utils.paired_test_per_ply(data["twist_2a"], data["twist_2b"], test_games, metric=metric)
 
     live_errors, llm_tests, _, n_live = live_llm(data, metric)
-    points = live_errors[live_errors["model"] != "twist_2a"]   # 2a is already a line
+    points = live_errors[~live_errors["model"].isin(["twist_2a", "twist_2b"])]   # 2a and 2b are already lines
 
     note = ("Paired t-tests, Holm:\n2a vs. 2b: " + results_utils.significance_note(tests) + "\n" + llm_note(llm_tests))
     fig, ax = plt.subplots(figsize=(14, 6.5))
@@ -165,15 +171,35 @@ def fig_per_ply(data, metric="mae", time_category=None):
 
 
 def fig_live_llm(data, metric="mae", time_category=None):
-    """Lines: live error of the LLM vs. 2a at the cut-off plies (up to 1,000 games; only games that reach the ply)."""
+    """Lines: live error of the LLM vs. 2a at the cut-off plies (up to 1,000 games), with 2a's recommended ply (MAE only)."""
     live_errors, tests, baseline, n_live = live_llm(data, metric)
     note = "Paired t-tests, Holm:\n" + llm_note(tests)
+    # The recommendation of 2a (10 % rule, MAE, all test games of the selection), as in fig_recommendation
+    ply, curve = results_utils.recommended_ply(data["twist_2a"], data["test_games"])
+    recommendation = ("twist_2a", ply, curve) if metric == "mae" else None   # the rule is defined for the MAE
 
     fig, ax = plt.subplots(figsize=(12, 6))
     ax.axhline(baseline, color=MODELS_CFG["baseline"]["color"], linestyle="--", linewidth=1.5,
                label=MODELS_CFG["baseline"]["label"])
-    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric, note=note)
+    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric, note=note,
+                        recommendation=recommendation, factor=results_utils.ACCEPTABLE_FACTOR)
     ax.set_title(title(time_category, n_live))
+    return fig
+
+
+def fig_recommendation(data, metric="mae", time_category=None):
+    """Lines: when is the live estimate good enough? Error per ply, 1.10 x final error, recommended ply (2a, 2b)."""
+    if metric != "mae":
+        print("  recommendation: the rule was fixed for the MAE, so this figure always uses the MAE")
+    test_games = data["test_games"]
+    results = {name: results_utils.recommended_ply(data[name], test_games) for name in ["twist_2a", "twist_2b"]}
+    for name, (ply, curve) in results.items():
+        at = curve.loc[curve["ply"] == ply].iloc[0] if ply else None
+        print(f"  {name}: from ply {ply}" + (f", MAE {at['error']:.1f}, threshold {at['threshold']:.1f}" if ply else ""))
+
+    fig, ax = plt.subplots(figsize=(14, 6.5))
+    plots.plot_recommendation(ax, results, MODELS_CFG, max_ply=60, factor=results_utils.ACCEPTABLE_FACTOR)
+    ax.set_title(title(time_category, len(test_games)))
     return fig
 
 
@@ -181,6 +207,7 @@ FIGURES = {
     "bars": fig_bars,
     "per_ply": fig_per_ply,
     "live_llm": fig_live_llm,
+    "recommendation": fig_recommendation,
 }
 
 

@@ -153,7 +153,7 @@ def plot_error_per_ply(ax, curves, models_cfg, max_ply=100, reference=None, metr
         ax.legend(frameon=False)
 
 
-def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None):
+def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None, recommendation=None, factor=1.10):
     """Lines with markers: live MAE or MSE of the LLM (zero-/few-shot) and 2a at the cut-off plies.
 
     Args:
@@ -164,6 +164,10 @@ def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None):
         models_cfg: plots.MODELS (= CONFIG["models"]).
         metric: "mae" or "mse" (axis label only).
         note: optional text below the legend (outside the plot, right), e.g. the t-test results.
+        recommendation: optional (model name, ply, curve) from results_utils.recommended_ply: draws the
+                        model's threshold (factor x final error, dashed) up to the last cut-off ply and
+                        its recommended ply (dotted vertical line with a label).
+        factor: the rule's factor, for the legend.
     """
     for name, curve in live_errors.groupby("model", sort=False):
         yerr = None
@@ -171,8 +175,49 @@ def plot_live_llm(ax, live_errors, models_cfg, metric="mae", note=None):
             yerr = [curve["error"] - curve["low"], curve["high"] - curve["error"]]
         ax.errorbar(curve["max_plies"], curve["error"], yerr=yerr, marker="o", capsize=4,
                     color=models_cfg[name]["color"], label=models_cfg[name]["label"])
+    if recommendation is not None:
+        name, ply, curve = recommendation
+        color, label = models_cfg[name]["color"], models_cfg[name]["label"]
+        curve = curve[curve["ply"] <= live_errors["max_plies"].max()]
+        ax.plot(curve["ply"], curve["threshold"], color=color, linestyle="--", linewidth=1.5,
+                label=f"{label}: {factor:.2f} × final error")
+        if ply is not None:
+            ax.axvline(ply, color=color, linestyle=":", linewidth=2)
+            ax.annotate(f"{label} good enough\nfrom ply {ply}", (ply, 0.5), xycoords=("data", "axes fraction"),
+                        xytext=(8, 0), textcoords="offset points", ha="left", va="center",
+                        fontsize="small", color=color)
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))   # outside: the lines fill the plot
     if note:
         ax.text(1.02, 0.35, note, transform=ax.transAxes, ha="left", va="top", fontsize="small")
     ax.set_xlabel("Plies seen")
     ax.set_ylabel(METRICS[metric])
+
+
+def plot_recommendation(ax, results, models_cfg, max_ply=100, metric="mae", factor=1.10):
+    """Lines: error per ply of each model, its threshold (factor x its final error) and its recommended ply.
+
+    Args:
+        ax: matplotlib Axes.
+        results: dict model name -> (ply, curve) from results_utils.recommended_ply.
+        models_cfg: plots.MODELS (= CONFIG["models"]).
+        max_ply: last ply shown (e.g. 50 to zoom in on the start of the game).
+        metric: "mae" or "mse" (axis label only).
+        factor: the rule's factor, for the legend.
+    """
+    for k, (name, (ply, curve)) in enumerate(results.items()):
+        color, label = models_cfg[name]["color"], models_cfg[name]["label"]
+        curve = curve[curve["ply"] <= max_ply]
+        ax.plot(curve["ply"], curve["error"], color=color, label=label)
+        ax.plot(curve["ply"], curve["threshold"], color=color, linestyle="--", linewidth=1.5,
+                label=f"{label}: {factor:.2f} × final error")
+        if ply is not None and ply <= max_ply:
+            value = curve.loc[curve["ply"] == ply, "error"].item()
+            ax.axvline(ply, color=color, linestyle=":", linewidth=1.5)
+            ax.plot(ply, value, marker="o", markersize=10, color=color)
+            ax.annotate(f"{label}: from ply {ply} ({value:.1f})", (ply, value),
+                        xytext=(0.35, 0.60 + 0.15 * k), textcoords="axes fraction", ha="left", va="center",
+                        fontsize="small", color=color, arrowprops={"arrowstyle": "-", "color": color, "linewidth": 1})
+    ax.set_xlim(1, max_ply)
+    ax.set_xlabel("Ply")
+    ax.set_ylabel(METRICS[metric])
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
