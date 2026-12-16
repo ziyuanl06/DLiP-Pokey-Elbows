@@ -45,6 +45,7 @@ POSTER_STYLE = {
 MODELS = {
     "original":          {"label": "Original (paper)", "color": "#a9cdf5"},
     "replication_clock": {"label": "Replication",      "color": "#257de0"},
+    "replication_noclock": {"label": "Replication, no clock", "color": "#8a8f98"},
     "twist_2a":          {"label": "2a LSTM",          "color": "#f47230"},
     "twist_2b":          {"label": "2b Transformer",   "color": "#2a9d6f"},
     "text_few":          {"label": "LLM, few-shot",    "color": "#8e5bd0"},
@@ -221,3 +222,30 @@ def plot_recommendation(ax, results, models_cfg, max_ply=100, metric="mae", fact
     ax.set_xlabel("Ply")
     ax.set_ylabel(METRICS[metric])
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+
+
+def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
+    """Lines: training (dashed) and validation (solid) MAE per epoch, with a dot at the best epoch.
+
+    Args:
+        ax: matplotlib Axes.
+        histories: dict model name -> DataFrame of history.csv (one row per epoch, from epoch 0).
+        models_cfg: plots.MODELS.
+        monitor: validation column that chose the best epoch, e.g. "val_mae_elo" (replication,
+                 last ply) or "val_mae_elo_average" (live models, all plies).
+        train_metric: the matching training column, e.g. "mae_elo" or "mae_elo_average".
+    """
+    for name, history in histories.items():
+        color, label = models_cfg[name]["color"], models_cfg[name]["label"]
+        epochs = history["epoch"] + 1                       # history.csv counts from 0
+        ax.plot(epochs, history[monitor], color=color, label=f"{label}, validation")
+        ax.plot(epochs, history[train_metric], color=color, linestyle="--", alpha=0.7,
+                label=f"{label}, training")
+        best = history[monitor].idxmin()
+        ax.plot(epochs[best], history.loc[best, monitor], marker="o", markersize=7, color=color)
+        ax.annotate(f"{history.loc[best, monitor]:.1f}", (epochs[best], history.loc[best, monitor]),
+                    xytext=(0, 8), textcoords="offset points", ha="center", va="bottom",
+                    fontsize="small", color=color)
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("MAE (rating points)")
+    ax.legend(frameon=False)
