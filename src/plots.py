@@ -249,3 +249,39 @@ def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
     ax.set_xlabel("Epoch")
     ax.set_ylabel("MAE (rating points)")
     ax.legend(frameon=False)
+
+
+def plot_error_by_group(ax, errors, models_cfg, groups, order, metric="mae", intervals=None, group_labels=None):
+    """Grouped bars: the error of every model in every group (e.g. time control), no tests.
+
+    Args:
+        ax: matplotlib Axes.
+        errors: dict (group, model name) -> error, e.g. {("blitz", "twist_2a"): 205.8, ...}.
+                Missing pairs are left empty.
+        models_cfg: plots.MODELS; label and color per model name.
+        groups: group names in the order shown on the x-axis.
+        order: model names in the order of the bars within a group (and in the legend).
+        metric: "mae" or "mse" (axis label only).
+        intervals: optional dict (group, model name) -> (low, high), drawn as error bars.
+        group_labels: optional dict group -> tick label (e.g. with the number of games).
+    """
+    intervals = intervals or {}
+    width = 0.85 / len(order)
+    for k, name in enumerate(order):
+        xs, values, lows, highs = [], [], [], []
+        for g, group in enumerate(groups):
+            if (group, name) not in errors:
+                continue
+            value = errors[(group, name)]
+            low, high = intervals.get((group, name), (value, value))
+            xs.append(g + (k - (len(order) - 1) / 2) * width)
+            values.append(value)
+            lows.append(value - low)
+            highs.append(high - value)
+        ax.bar(xs, values, width=width, color=models_cfg[name]["color"], label=models_cfg[name]["label"])
+        if any(lows) or any(highs):
+            ax.errorbar(xs, values, yerr=[lows, highs], fmt="none", color="black", capsize=2, linewidth=1)
+    group_labels = group_labels or {}
+    ax.set_xticks(range(len(groups)), [group_labels.get(group, group) for group in groups])
+    ax.set_ylabel(METRICS[metric])
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
