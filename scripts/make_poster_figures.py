@@ -96,7 +96,7 @@ def fig_bars(data, metric="mae", time_category=None):
     plots.plot_error_bars(ax, errors, MODELS_CFG, metric=metric, intervals=intervals,
                           tests=[(r.first, r.second, results_utils.stars(r.p_holm)) for r in tests.itertuples()],
                           order=["original", "replication_clock", "twist_2a", "twist_2b", "text_few", "text_zero", "baseline"])
-    ax.tick_params(axis="x", labelrotation=20)
+    plt.setp(ax.get_xticklabels(), rotation=30, ha="right", rotation_mode="anchor")   # name ends at its bar
     n_llm = answers["game_id"].nunique()
     ax.set_title(None if time_category is None else
                  f"{time_category.capitalize()} (n = {len(test_games):,} games; LLM: {n_llm:,})")
