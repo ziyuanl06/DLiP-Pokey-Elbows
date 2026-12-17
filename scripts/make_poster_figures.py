@@ -98,8 +98,9 @@ def fig_bars(data, metric="mae", time_category=None):
                           order=["original", "replication_clock", "twist_2a", "twist_2b", "text_few", "text_zero", "baseline"])
     plt.setp(ax.get_xticklabels(), rotation=30, ha="right", rotation_mode="anchor")   # name ends at its bar
     n_llm = answers["game_id"].nunique()
-    ax.set_title(None if time_category is None else
-                 f"{time_category.capitalize()} (n = {len(test_games):,} games; LLM: {n_llm:,})")
+    ax.set_title("MAE in Elo After the Whole Game" +
+                 ("" if time_category is None else
+                  f"\n{time_category.capitalize()} (n = {len(test_games):,} games; LLM: {n_llm:,})"), pad=20)
     return fig
 
 
@@ -185,7 +186,8 @@ def fig_live_llm(data, metric="mae", time_category=None):
     # Legend below the x-axis (replaces the one on the right)
     ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3,
               fontsize=20, handlelength=1.5, columnspacing=1.2)   # smaller, so it is no wider than the plot
-    ax.set_title(title(time_category, n_live))
+    subtitle = title(time_category, n_live)   # None for all games
+    ax.set_title("MAE in Elo per Ply" + (f"\n{subtitle}" if subtitle else ""), pad=20)
     return fig
 
 
