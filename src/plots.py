@@ -224,6 +224,35 @@ def plot_recommendation(ax, results, models_cfg, max_ply=100, metric="mae", fact
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
 
 
+def plot_difference_per_ply(ax, tests, color, label, max_ply=100):
+    """Line with points: paired difference in error between two models after each ply, with its 95% interval.
+
+    Args:
+        ax: matplotlib Axes.
+        tests: DataFrame from results_utils.paired_test_per_ply (ply, games, difference, t, p_holm).
+        color: color of the line and points (e.g. the color of the model that is subtracted from).
+        label: y-axis label, e.g. "MAE 2b − 2a".
+        max_ply: last ply shown.
+
+    Filled points: significant after Holm's correction (p < .05); open points: not significant.
+    """
+    tests = tests[tests["ply"] <= max_ply]
+    se = (tests["difference"] / tests["t"]).abs()                     # standard error of the mean difference
+    ax.axhline(0, color="#8a8a8a", linewidth=1)
+    ax.fill_between(tests["ply"], tests["difference"] - 1.96 * se, tests["difference"] + 1.96 * se,
+                    color=color, alpha=0.2, linewidth=0, label="95% interval")
+    ax.plot(tests["ply"], tests["difference"], color=color)
+    significant = tests["p_holm"] < 0.05
+    ax.plot(tests.loc[significant, "ply"], tests.loc[significant, "difference"], "o", color=color, markersize=4,
+            label="p < .05 (Holm)")
+    ax.plot(tests.loc[~significant, "ply"], tests.loc[~significant, "difference"], "o", markersize=4,
+            markerfacecolor="white", markeredgecolor=color, label="not significant")
+    ax.set_xlim(1, max_ply)
+    ax.set_xlabel("Ply")
+    ax.set_ylabel(label)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+
+
 def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
     """Lines: training (dashed) and validation (solid) MAE per epoch, with a dot at the best epoch.
 
