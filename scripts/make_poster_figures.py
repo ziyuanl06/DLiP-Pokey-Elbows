@@ -96,10 +96,11 @@ def fig_bars(data, metric="mae", time_category=None):
     plots.plot_error_bars(ax, errors, MODELS_CFG, metric=metric, intervals=intervals,
                           tests=[(r.first, r.second, results_utils.stars(r.p_holm)) for r in tests.itertuples()],
                           order=["original", "replication_clock", "twist_2a", "twist_2b", "text_few", "text_zero", "baseline"])
-    ax.tick_params(axis="x", labelrotation=20)
+    plt.setp(ax.get_xticklabels(), rotation=30, ha="right", rotation_mode="anchor")   # name ends at its bar
     n_llm = answers["game_id"].nunique()
-    ax.set_title(None if time_category is None else
-                 f"{time_category.capitalize()} (n = {len(test_games):,} games; LLM: {n_llm:,})")
+    ax.set_title("MAE in Elo After the Whole Game" +
+                 ("" if time_category is None else
+                  f"\n{time_category.capitalize()} (n = {len(test_games):,} games; LLM: {n_llm:,})"), pad=20)
     return fig
 
 
@@ -172,8 +173,7 @@ def fig_per_ply(data, metric="mae", time_category=None):
 
 def fig_live_llm(data, metric="mae", time_category=None):
     """Lines: live error of the LLM vs. 2a at the cut-off plies (up to 1,000 games), with 2a's recommended ply (MAE only)."""
-    live_errors, tests, baseline, n_live = live_llm(data, metric)
-    note = "Paired t-tests, Holm:\n" + llm_note(tests)
+    live_errors, _, baseline, n_live = live_llm(data, metric)   # poster: no t-test note
     # The recommendation of 2a (10 % rule, MAE, all test games of the selection), as in fig_recommendation
     ply, curve = results_utils.recommended_ply(data["twist_2a"], data["test_games"])
     recommendation = ("twist_2a", ply, curve) if metric == "mae" else None   # the rule is defined for the MAE
@@ -181,9 +181,13 @@ def fig_live_llm(data, metric="mae", time_category=None):
     fig, ax = plt.subplots(figsize=(12, 6))
     ax.axhline(baseline, color=MODELS_CFG["baseline"]["color"], linestyle="--", linewidth=1.5,
                label=MODELS_CFG["baseline"]["label"])
-    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric, note=note,
+    plots.plot_live_llm(ax, live_errors, MODELS_CFG, metric=metric,
                         recommendation=recommendation, factor=results_utils.ACCEPTABLE_FACTOR)
-    ax.set_title(title(time_category, n_live))
+    # Legend below the x-axis (replaces the one on the right)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3,
+              fontsize=20, handlelength=1.5, columnspacing=1.2)   # smaller, so it is no wider than the plot
+    subtitle = title(time_category, n_live)   # None for all games
+    ax.set_title("MAE in Elo per Ply" + (f"\n{subtitle}" if subtitle else ""), pad=20)
     return fig
 
 
