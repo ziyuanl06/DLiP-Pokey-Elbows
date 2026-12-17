@@ -253,6 +253,32 @@ def plot_difference_per_ply(ax, tests, color, label, max_ply=100):
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
 
 
+def plot_forest(ax, differences, colors=None):
+    """Forest plot: one row per comparison, the mean difference with its 95% interval, and a line at 0.
+
+    Args:
+        ax: matplotlib Axes.
+        differences: DataFrame with columns label, difference, low, high (rating points), optional d;
+                     rows from top to bottom in this order.
+        colors: optional list of colors, one per row (default: black).
+
+    The value, interval and d are written to the right of the plot.
+    """
+    y = list(range(len(differences)))[::-1]                     # first row at the top
+    colors = colors or ["black"] * len(differences)
+    ax.axvline(0, color="#8a8a8a", linewidth=1)
+    for k, (_, row) in zip(y, differences.iterrows()):
+        color = colors[len(differences) - 1 - k]
+        ax.errorbar(row["difference"], k, xerr=[[row["difference"] - row["low"]], [row["high"] - row["difference"]]],
+                    fmt="o", color=color, capsize=4, markersize=6)
+        text = f"{row['difference']:+.1f} [{row['low']:+.1f}, {row['high']:+.1f}]"
+        if "d" in row:
+            text += f",  d = {row['d']:.2f}"
+        ax.annotate(text, (1.02, k), xycoords=("axes fraction", "data"), va="center", fontsize="small")
+    ax.set_yticks(y, differences["label"])
+    ax.set_xlabel("Difference in MAE (rating points)")
+
+
 def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
     """Lines: training (dashed) and validation (solid) MAE per epoch, with a dot at the best epoch.
 
