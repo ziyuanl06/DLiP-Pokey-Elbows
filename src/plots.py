@@ -45,8 +45,9 @@ POSTER_STYLE = {
 MODELS = {
     "original":          {"label": "Original (paper)", "color": "#a9cdf5"},
     "replication_clock": {"label": "Replication",      "color": "#257de0"},
+    "replication_noclock": {"label": "Replication, no clock", "color": "#8a8f98"},
     "twist_2a":          {"label": "UniLSTM",          "color": "#f47230"},
-    "twist_2b":          {"label": "Transformer",      "color": "#2a9d6f"},
+    "twist_2b":          {"label": "Transformer",   "color": "#2a9d6f"},
     "text_few":          {"label": "LLM, few-shot",    "color": "#8e5bd0"},
     "text_zero":         {"label": "LLM, zero-shot",   "color": "#cdb5ee"},
     "baseline":          {"label": "Mean baseline",    "color": "#555555"},
@@ -219,5 +220,123 @@ def plot_recommendation(ax, results, models_cfg, max_ply=100, metric="mae", fact
                         fontsize="small", color=color, arrowprops={"arrowstyle": "-", "color": color, "linewidth": 1})
     ax.set_xlim(1, max_ply)
     ax.set_xlabel("Ply")
+    ax.set_ylabel(METRICS[metric])
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+
+
+def plot_difference_per_ply(ax, tests, color, label, max_ply=100):
+    """Line with points: paired difference in error between two models after each ply, with its 95% interval.
+
+    Args:
+        ax: matplotlib Axes.
+        tests: DataFrame from results_utils.paired_test_per_ply (ply, games, difference, t, p_holm).
+        color: color of the line and points (e.g. the color of the model that is subtracted from).
+        label: y-axis label, e.g. "MAE 2b − 2a".
+        max_ply: last ply shown.
+
+    Filled points: significant after Holm's correction (p < .05); open points: not significant.
+    """
+    tests = tests[tests["ply"] <= max_ply]
+    se = (tests["difference"] / tests["t"]).abs()                     # standard error of the mean difference
+    ax.axhline(0, color="#8a8a8a", linewidth=1)
+    ax.fill_between(tests["ply"], tests["difference"] - 1.96 * se, tests["difference"] + 1.96 * se,
+                    color=color, alpha=0.2, linewidth=0, label="95% interval")
+    ax.plot(tests["ply"], tests["difference"], color=color)
+    significant = tests["p_holm"] < 0.05
+    ax.plot(tests.loc[significant, "ply"], tests.loc[significant, "difference"], "o", color=color, markersize=4,
+            label="p < .05 (Holm)")
+    ax.plot(tests.loc[~significant, "ply"], tests.loc[~significant, "difference"], "o", markersize=4,
+            markerfacecolor="white", markeredgecolor=color, label="not significant")
+    ax.set_xlim(1, max_ply)
+    ax.set_xlabel("Ply")
+    ax.set_ylabel(label)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
+
+
+def plot_forest(ax, differences, colors=None):
+    """Forest plot: one row per comparison, the mean difference with its 95% interval, and a line at 0.
+
+    Args:
+        ax: matplotlib Axes.
+        differences: DataFrame with columns label, difference, low, high (rating points), optional d;
+                     rows from top to bottom in this order.
+        colors: optional list of colors, one per row (default: black).
+
+    The value, interval and d are written to the right of the plot.
+    """
+    y = list(range(len(differences)))[::-1]                     # first row at the top
+    colors = colors or ["black"] * len(differences)
+    ax.axvline(0, color="#8a8a8a", linewidth=1)
+    for k, (_, row) in zip(y, differences.iterrows()):
+        color = colors[len(differences) - 1 - k]
+        ax.errorbar(row["difference"], k, xerr=[[row["difference"] - row["low"]], [row["high"] - row["difference"]]],
+                    fmt="o", color=color, capsize=4, markersize=6)
+        text = f"{row['difference']:+.1f} [{row['low']:+.1f}, {row['high']:+.1f}]"
+        if "d" in row:
+            text += f",  d = {row['d']:.2f}"
+        ax.annotate(text, (1.02, k), xycoords=("axes fraction", "data"), va="center", fontsize="small")
+    ax.set_yticks(y, differences["label"])
+    ax.set_xlabel("Difference in MAE (rating points)")
+
+
+def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
+    """Lines: training (dashed) and validation (solid) MAE per epoch, with a dot at the best epoch.
+
+    Args:
+        ax: matplotlib Axes.
+        histories: dict model name -> DataFrame of history.csv (one row per epoch, from epoch 0).
+        models_cfg: plots.MODELS.
+        monitor: validation column that chose the best epoch, e.g. "val_mae_elo" (replication,
+                 last ply) or "val_mae_elo_average" (live models, all plies).
+        train_metric: the matching training column, e.g. "mae_elo" or "mae_elo_average".
+    """
+    for name, history in histories.items():
+        color, label = models_cfg[name]["color"], models_cfg[name]["label"]
+        epochs = history["epoch"] + 1                       # history.csv counts from 0
+        ax.plot(epochs, history[monitor], color=color, label=f"{label}, validation")
+        ax.plot(epochs, history[train_metric], color=color, linestyle="--", alpha=0.7,
+                label=f"{label}, training")
+        best = history[monitor].idxmin()
+        ax.plot(epochs[best], history.loc[best, monitor], marker="o", markersize=7, color=color)
+        ax.annotate(f"{history.loc[best, monitor]:.1f}", (epochs[best], history.loc[best, monitor]),
+                    xytext=(0, 8), textcoords="offset points", ha="center", va="bottom",
+                    fontsize="small", color=color)
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("MAE (rating points)")
+    ax.legend(frameon=False)
+
+
+def plot_error_by_group(ax, errors, models_cfg, groups, order, metric="mae", intervals=None, group_labels=None):
+    """Grouped bars: the error of every model in every group (e.g. time control), no tests.
+
+    Args:
+        ax: matplotlib Axes.
+        errors: dict (group, model name) -> error, e.g. {("blitz", "twist_2a"): 205.8, ...}.
+                Missing pairs are left empty.
+        models_cfg: plots.MODELS; label and color per model name.
+        groups: group names in the order shown on the x-axis.
+        order: model names in the order of the bars within a group (and in the legend).
+        metric: "mae" or "mse" (axis label only).
+        intervals: optional dict (group, model name) -> (low, high), drawn as error bars.
+        group_labels: optional dict group -> tick label (e.g. with the number of games).
+    """
+    intervals = intervals or {}
+    width = 0.85 / len(order)
+    for k, name in enumerate(order):
+        xs, values, lows, highs = [], [], [], []
+        for g, group in enumerate(groups):
+            if (group, name) not in errors:
+                continue
+            value = errors[(group, name)]
+            low, high = intervals.get((group, name), (value, value))
+            xs.append(g + (k - (len(order) - 1) / 2) * width)
+            values.append(value)
+            lows.append(value - low)
+            highs.append(high - value)
+        ax.bar(xs, values, width=width, color=models_cfg[name]["color"], label=models_cfg[name]["label"])
+        if any(lows) or any(highs):
+            ax.errorbar(xs, values, yerr=[lows, highs], fmt="none", color="black", capsize=2, linewidth=1)
+    group_labels = group_labels or {}
+    ax.set_xticks(range(len(groups)), [group_labels.get(group, group) for group in groups])
     ax.set_ylabel(METRICS[metric])
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1, 1))
