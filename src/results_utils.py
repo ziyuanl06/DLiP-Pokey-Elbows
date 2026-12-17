@@ -38,7 +38,7 @@ MAX_PLIES = 100   # plies seen by the models
 N_BOOTSTRAP = 2000   # as in notebooks 2 and 3 (CONFIG["evaluation"])
 CI = 95
 SEED = 2303
-METRICS = {"mae": "MAE (rating points)", "mse": "MSE (rating points²)"}   # metric -> axis label
+METRICS = {"mae": "MAE (Elo Score)", "mse": "MSE (Elo Score²)"}   # metric -> axis label
 
 
 def error(diff, metric="mae"):
