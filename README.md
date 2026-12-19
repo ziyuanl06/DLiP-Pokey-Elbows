@@ -1,10 +1,10 @@
-# Live Chess Ratings: Estimating Players' Ratings Move by Move
+# Live Chess Ratings: Estimating Players' Chess Skill Move by Move
 
 **Team:** Leo Liu, David Cleve
 
 ## Goal
 
-We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the ratings of both players in a chess game from its moves and clock times. A rating is a number that measures a player's skill relative to other players. Like the paper, we use Lichess ratings, which Lichess computes with the Glicko-2 system and stores in the PGN tags `WhiteElo` and `BlackElo`. They are not on the same scale as FIDE Elo ratings.
+We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation from Moves and Clock Times Using a CNN-LSTM_** ([arXiv:2409.11506](https://arxiv.org/abs/2409.11506), [DOI](https://doi.org/10.1007/978-3-031-86585-5_1)). The model predicts the ratings of both players in a chess game from their moves and clock times. A rating is a number that measures a player's skill relative to other players. Like the paper, we use data from Lichess, a large open-source chess server. Lichess computes players' ratings with the Glicko2 system and stores them in the data files using the tags `WhiteElo` and `BlackElo`. Although the tags contain the term Elo, the scores are not on the same scale as FIDE's Elo ratings.
 
 ## Poster
 
