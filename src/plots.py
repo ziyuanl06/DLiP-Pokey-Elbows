@@ -276,7 +276,7 @@ def plot_forest(ax, differences, colors=None):
             text += f",  d = {row['d']:.2f}"
         ax.annotate(text, (1.02, k), xycoords=("axes fraction", "data"), va="center", fontsize="small")
     ax.set_yticks(y, differences["label"])
-    ax.set_xlabel("Difference in MAE (Elo Score)")
+    ax.set_xlabel("Difference in MAE (Rating Points)")
 
 
 def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
@@ -302,7 +302,7 @@ def plot_learning_curves(ax, histories, models_cfg, monitor, train_metric):
                     xytext=(0, 8), textcoords="offset points", ha="center", va="bottom",
                     fontsize="small", color=color)
     ax.set_xlabel("Epoch")
-    ax.set_ylabel("MAE (Elo Score)")
+    ax.set_ylabel("MAE (Rating Points)")
     ax.legend(frameon=False)
 
 
