@@ -162,7 +162,7 @@ else:
     arrow(y - BOX_H / 2, y - 1.05 + BOX_H / 2, label="[B, 2]")
 
     y -= 1.05
-    box(y, "Predicted White Elo and Black Elo", "standardized; × 423 + 1605 gives Elo (our data).  Loss: L1 (MAE in Elo)", C_OUT)
+    box(y, "Predicted White and Black rating", "standardized (× 423 + 1605 = rating, our data).  Loss: L1 (MAE)", C_OUT)
 
     # Footer
     ax.text(CX, y - 0.85,

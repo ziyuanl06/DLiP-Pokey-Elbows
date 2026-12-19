@@ -183,8 +183,8 @@ side(y, "66")
 y = down(y, label="[B, T, 2]")
 
 # ---- Output -------------------------------------------------------------------------------
-box(y, "Predicted White Elo and Black Elo after every ply",
-    "standardized; × 423 + 1605 gives Elo.  Loss: MAE over all real plies", C_OUT)
+box(y, "Predicted White and Black rating after every ply",
+    "standardized (× 423 + 1605 = rating).  Loss: MAE over all real plies", C_OUT)
 
 # Footer
 ax.text(CX, y - 0.85,
