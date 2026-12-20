@@ -10,7 +10,7 @@ We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation fro
 
 Link to poster in PowerPoint: [Pokey Elbows Poster.pptx](https://amsuni-my.sharepoint.com/:p:/r/personal/david_cleve_student_uva_nl/Documents/Pokey%20Elbows%20Poster.pptx?d=w6f343fc0d0f949e880270b0fcf1f916e&csf=1&web=1&e=ZjbZmb).
 
-## Final Notebook
+## Final notebook
 
 You can find the final notebook under [`notebooks/final_notebook.ipynb`](notebooks/final_notebook.ipynb).
 
