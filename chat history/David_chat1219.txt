@@ -1,0 +1,587 @@
+
+❯ <ide_opened_file>The user opened the file
+  /Users/david/Documents/GitHub/DLiP-Project1/notebooks/final_notebook.ipynb in
+  the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ Quick question: in our repo notebooks, we talk about predicting elo scores.
+  However, the original dataset includes Glicko-2 ratings, which we also use as
+  our target to train. Did we mix this up?
+
+⏺ I'll check how the target is defined and described across the notebooks.
+
+  Searched for 2 patterns, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+⏺ No, nothing is mixed up in the data or the training. The wording is just
+  loose.
+
+  Why it's the same number: The games come from the Lichess database. Lichess
+  calculates ratings with Glicko-2, but its PGN files store them under the tags
+  WhiteElo and BlackElo. When we read those tags in 0_preprocessing.ipynb
+  (notebooks/0_preprocessing.ipynb), we get the Glicko-2 ratings. So every "Elo"
+  value in the repo is the Lichess Glicko-2 rating: the targets, the 1605/423
+  normalization and the MAEs. The paper we replicate also calls them Elo.
+
+  Where it's imprecise:
+  - final_notebook.ipynb (notebooks/final_notebook.ipynb) already gets it right.
+    It says "Lichess ratings, Glicko-2" in the target description and in a
+    table note. It's the only file in the repo that mentions Glicko.
+  - The README.md title and intro say "Elo scores" and explain "An Elo rating
+    is…". That's not strictly true for our data.
+  - Everywhere else, "Elo" is used as the unit ("MAE in Elo"). That's common
+    usage and harmless, as long as it's explained once.
+
+  One thing to keep in mind when interpreting results: Lichess ratings aren't on
+  the same scale as FIDE Elo. New players start at 1500 on Lichess, and Lichess
+  ratings usually run higher than FIDE ratings, especially at the low end. So
+  "200 Elo error" means 200 Lichess rating points.
+
+  Suggested fix: Add one sentence near the top of the README and the final
+  notebook, for example: "We say 'Elo' for the Lichess rating, as the PGN tags
+  and the original paper do. Lichess actually computes it with Glicko-2, so the
+  values are not directly comparable to FIDE Elo." You could also change the
+  README's "An Elo rating is…" sentence to "A rating is…".
+
+  I haven't changed any files. Should I add that note?
+
+❯ The original paper used Glicko-2. This is a quote from the paper: "We will
+  briefly explain Glicko-2 since that is the rating system that we are trying
+  to estimate through moves.
+
+⏺ You're right, and I was wrong. I said the paper calls the ratings Elo, but I
+  hadn't checked the paper. Your quote shows it names Glicko-2 as the rating
+  system it estimates.
+
+  The data and the training are still fine. The Lichess WhiteElo/BlackElo tags
+  contain Glicko-2 ratings, so our target is the same kind of rating the paper
+  estimates.
+
+  But that makes our wording a real inconsistency, not just a convention we
+  inherited. The paper says Glicko-2, and our README, notebooks and figures say
+  "Elo". Only final_notebook.ipynb (notebooks/final_notebook.ipynb) names
+  Glicko-2.
+
+  My recommendation is to follow the paper:
+  - Define the target once as the "Lichess rating (Glicko-2)", in the README
+    intro and in each notebook's target description. Mention that Lichess stores
+    it in the PGN tags WhiteElo/BlackElo. Otherwise readers will wonder why the
+    code uses elo names.
+  - In prose and on axes, write "rating" and "rating points" instead of "Elo",
+    e.g. "MAE in rating points".
+  - Leave the code names (WhiteElo, mae_elo, denormalize_ratings). They match
+    the Lichess field names, and renaming them could break things just before
+    you hand in.
+  - Change the README title, which says "Estimating Players' Elo Scores". For
+    example: "Estimating Players' Ratings Move by Move".
+
+  This touches the README, the four notebooks' markdown, and the figure labels
+  in scripts/make_poster_figures.py and scripts/plot_architecture*.py. If you
+  change the figure labels, you'll need to regenerate the figures. Do you want
+  me to draft these changes? I'll show them to you here before I edit any files.
+
+❯ are you 100% sure the original dataset used these labels: WhiteElo/BlackElo
+
+⏺ I'll check the raw data rather than rely on memory.
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+⏺ Yes for our data. I checked the output of 0_preprocessing.ipynb
+  (notebooks/0_preprocessing.ipynb), which prints the raw header of a game from
+  lichess_db_standard_rated_2026-10.pgn.zst:
+
+  [Site "https://lichess.org/game/NQQlSx9A"]
+  [WhiteElo "1581"]
+  [BlackElo "1173"]
+  [WhiteRatingDiff "+1"]
+  [BlackRatingDiff "-1"]
+
+  So the files we downloaded store the ratings as WhiteElo and BlackElo. There
+  is no tag named Glicko. I couldn't decompress the .zst files again to check:
+  zstd isn't installed, and the project environment has no zstandard module. But
+  that notebook output comes straight from those files, so it's direct
+  evidence.
+
+  I can't be 100% sure about the paper's own dataset (Lichess, April 2021),
+  because I haven't seen those files. Lichess has used this PGN header format
+  for a long time, though, so it would be surprising if the 2021 files were
+  different. If you want certainty, look at the example PGN on
+  database.lichess.org or the paper's data section.
+
+  So the conclusion stands. The tags are named Elo, but the values are Glicko-2
+  ratings, which is what the paper describes.
+
+❯ start drafting changes as you suggested
+
+⏺ I'll collect every user-facing "Elo" in prose and plot labels so the draft
+  covers all of them.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ About 130 mentions remain, mostly in the working notebooks. I'll draft the
+  deliverables first, the final notebook and the README, and decide afterward
+  how much of the rest to touch. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The final notebook already says "rating points" almost everywhere. Next I'll
+  check its code cells and the figure scripts for plot labels.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The final notebook needs 4 edits and the README about 15. Three figure scripts
+  also have labels. I'll grab the exact context of the 4 notebook lines.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Here's the draft. I haven't changed any files. Everything below is in before →
+  after form for you to review.
+
+  Wording rule I used: name the system once ("Lichess rating, computed with
+  Glicko-2"), then say "rating" or "rating points". I left code names (WhiteElo,
+  mae_elo, ChessEloPredictor) alone, because they come from the Lichess tags
+  and the original code.
+
+  ---
+
+  A. final_notebook.ipynb (notebooks/final_notebook.ipynb) (4 edits)
+
+  The notebook is already almost right. It names Glicko-2 in cells 8 and 15 and
+  says "rating points" in the tables.
+
+  Cell 1, Introduction. Your stub - Elo scores and could become something like
+  this, if you want it:
+
+  ▎ Players on Lichess have a rating that measures their skill relative to other
+  ▎ players. Lichess computes it with the Glicko-2 system (Glickman, 2012), the
+  ▎ system that Omori and Tadepalli (2025) also estimate. The games store it in
+  ▎ the tags WhiteElo and BlackElo. Lichess ratings are not on the same scale
+  ▎ as FIDE Elo ratings, so our errors are in Lichess rating points.
+
+  You'd need to add Glickman to the references. If it isn't cited yet: Glickman,
+  M. E. (2012). Example of the Glicko-2 system.
+  http://www.glicko.net/glicko/glicko2.pdf
+
+  Cell 9 (code). No change, but the tags will make sense once cell 1 explains
+  them.
+
+  Cell 18:
+  - Before: "…are treated as the final Elo predictions for the White and the
+    Black player…"
+  - After: "…are treated as the final rating predictions for the White and the
+    Black player…"
+
+  Cell 23:
+  - Before: "…estimating and updating the Elo ratings of the players move by
+    move…"
+  - After: "…estimating and updating the ratings of the players move by move…"
+
+  Cell 35:
+  - Before: "…the difference between the predicted and the true ratings in Elo."
+  - After: "…the difference between the predicted and the true ratings in rating
+    points."
+
+  Cell 106:
+  - Before: "…when predicting Elo scores so that…"
+  - After: "…when predicting ratings so that…"
+
+  B. README.md
+
+  Line 1, title:
+  - Before: # Live Chess Ratings: Estimating Players' Elo Scores Move by Move
+  - After: # Live Chess Ratings: Estimating Players' Ratings Move by Move
+
+  Line 7, Goal. Replace the last two sentences:
+
+  ▎ The model predicts the ratings of both players in a chess game from its
+  ▎ moves and clock times. A rating is a number that measures a player's skill
+  ▎ relative to other players. Like the paper, we use Lichess ratings, which
+  ▎ Lichess computes with the Glicko-2 system and stores in the PGN tags
+  ▎ WhiteElo and BlackElo. They are not on the same scale as FIDE Elo ratings.
+
+  Line 25, table header:
+  - Before: | | White Elo | Black Elo | Moves per game |
+  - After: | | White rating | Black rating | Moves per game |
+
+  Lines 41 and 60: "Loss: MAE in Elo" → "Loss: MAE in rating points"
+
+  Lines 53–80: "Elo" → "points" in each of these:
+  - "by 17 (classical) to 36 points (bullet)"
+  - "(4.5 points, 95% interval 3.8–5.2)"
+  - "4.2 points worse … 5.1 points worse"
+  - "by 128–169 points"
+  - "by 8 points in MAE"
+  - "−229 points for zero-shot and −140 points … 37 points better"
+  - "from 327 to 206 points"
+  - "An error of about 200 rating points"
+
+  C. Architecture figures (Figures 2–4 in the final notebook)
+
+  These figures need to be redrawn after the edit.
+
+  scripts/plot_architecture.py:165 (scripts/plot_architecture.py#L165):
+  box(y, "Predicted White and Black rating", "standardized; × 423 + 1605 gives
+  the rating (our data).  Loss: L1 (MAE in rating points)", C_OUT)
+
+  scripts/plot_architecture_transformer.py:186-187
+  (scripts/plot_architecture_transformer.py#L186-L187):
+  box(y, "Predicted White and Black rating after every ply",
+      "standardized; × 423 + 1605 gives the rating.  Loss: MAE over all real
+  plies", C_OUT)
+
+  I left line 71 ("RatingNet (ChessEloPredictor)") alone, because that's the
+  class name in the authors' code.
+
+  D. Poster figures: your call
+
+  scripts/make_poster_figures.py:101 (scripts/make_poster_figures.py#L101) and
+  :190 (scripts/make_poster_figures.py#L190) would become "MAE in Rating Points
+  After the Whole Game" and "MAE in Rating Points per Ply". Only change these if
+  the poster isn't final yet.
+
+  E. Working notebooks 0–3: leave them as they are
+
+  They contain about 120 "Elo" mentions, mostly in outputs, print statements and
+  records of earlier runs. Rewriting them adds risk for little gain. Instead
+  I'd add one line to the target table in 1_replication.ipynb
+  (notebooks/1_replication.ipynb) (cell 17):
+
+  ▎ "Elo" in this notebook means the Lichess rating (Glicko-2) from the WhiteElo
+  ▎ / BlackElo tags.
+
+  ---
+
+  Tell me which parts to apply: A–C is my recommendation, and D and E are
+  optional. Also tell me if you'd like the intro paragraph worded differently.
+  After editing, I'll rerun the two architecture scripts to redraw the figures.
+
+❯ Apply all. For lines 53–80: "Elo" → "rating points" in each of these. For E,
+  only add one line to the target table.
+
+⏺ I'll check the references cell, the target table in 1_replication, and how the
+  notebooks are serialized, so the edits keep the formatting.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I'm adding the Glicko-2 paper (Glickman, 2001, Journal of Applied Statistics)
+  as the source for that cell, then checking that the notebook rewrites keep
+  their formatting. · summary
+
+  Ran 1 shell command, did not run 1 other call (ctrl+o to expand)
+  ⎿  $ /Users/Shared/DLiP/envs/rating_env/bin/python - <<'EOF'
+     import json…
+  ⎿  1 action not run · permission denied
+     │ Reason: The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the …
+
+⏺ No. You rejected that call, so nothing was written. Everything I ran before it
+  only read files. I'll check what your save changed, since the cell positions
+  my edit relied on may have moved.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Your save only changed the intro stub to "Elo scores", and the planned edits
+  are still unapplied in the same cell. I'll apply them now, so please hold off
+  on editing the notebook in VS Code until I finish. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The text edits are in. Next I'll redraw the figures, starting with how each
+  script is run.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ figures/twist_lstm_architecture.png was redrawn but shows no change in git.
+  I'll check why.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The 2a figure has a separate output box that never said "Elo", so it came out
+  byte-identical. That's expected. I'll look at the two changed figures to check
+  the new labels fit.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ Text runs past the box edges in both figures: Figure 2 now because the "MAE in
+  rating points" subtitle is longer, and Figure 4 was already tight. I'm
+  shortening both subtitles without losing information, then redrawing.
+  · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+⏺ Figure 4 fits now. Figure 2 still runs over, so I'll shorten it further. The
+  formula already shows that the output is standardized, and L1 means MAE, so
+  neither word is needed.
+
+  Read 1 file, did not run 1 other call (ctrl+o to expand)
+  ⎿  $ PY=/Users/Shared/DLiP/envs/rating_env/bin/python && $PY - <<'EOF'
+     p="scripts/plot_architecture.py"; a='"standardized (× 423 + 1605 = rating, our data). Loss: L1 (MAE in rating points)"'…
+  ⎿  1 action not run · permission denied
+     │ Reason: The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the …
+
+⏺ I'll keep the rest of the text and change only "MAE in rating points" to "MAE
+  in rating".
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ All edits are applied and the architecture figures are redrawn, but the Figure
+  2 label still runs slightly over the box. Its closing parenthesis now sits on
+  the right edge, so it's close but still clips. Dropping "L1" or ", our data"
+  would make it fit. Which would you prefer? Figure 4's label already fits.
+
+  What changed:
+  - final_notebook.ipynb (notebooks/final_notebook.ipynb):
+    - Your intro stub Elo scores  is now the approved paragraph: Lichess rating,
+      Glicko-2, the WhiteElo/BlackElo tags, and not the FIDE scale.
+    - Cells 18, 23, 35 and 106 say "rating" or "rating points" instead of "Elo".
+    - The references now include Glickman (2001), Journal of Applied Statistics.
+      I used this Glicko-2 paper instead of the PDF from my draft. Omori and
+      Zeng moved down to 3 and 4, and your "TODO" is now 5. That fills the
+      maximum of 5 references.
+  - README.md: title, Goal paragraph, table header, the two "Loss: MAE in rating
+    points" lines, and every "Elo" in lines 53–80 is now "rating points".
+  - 1_replication.ipynb (notebooks/1_replication.ipynb): I added the one-line
+    note under the target table and changed nothing else.
+  - Figure scripts and images:
+    - plot_architecture.py (scripts/plot_architecture.py) and
+      plot_architecture_transformer.py
+      (scripts/plot_architecture_transformer.py) have the new labels, with the
+      subtitles shortened to fit. I redrew ratingnet_architecture.png and
+      twist_transformer_architecture.png.
+    - twist_lstm_architecture.png came out unchanged, because its label never
+      said "Elo".
+    - The two titles in make_poster_figures.py (scripts/make_poster_figures.py)
+      are changed, but I didn't redraw the poster PNGs in results/poster/. Run
+      python scripts/make_poster_figures.py if the poster isn't final.
+
+  Nothing is committed yet.
+
+❯ <ide_opened_file>The user opened the file
+  /private/tmp/claude-502/s/639319765658/scratchpad/ratingnet_architecture.png
+  in the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ drop "in rating"
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ I removed "in rating", and the Figure 2 label now fits inside the box:
+  "standardized (× 423 + 1605 = rating, our data). Loss: L1 (MAE)". I redrew
+  figures/ratingnet_architecture.png.
+
+  The image you have open is only a crop of the output box, at
+  /private/tmp/claude-502/s/639319765658/scratchpad/ratingnet_architecture.png.
+  The full figure is the file in figures/.
+
+  That finishes all the changes. They aren't committed yet, and the poster PNGs
+  in results/poster/ still need to be redrawn if the poster isn't final.
+
+❯ <ide_opened_file>The user opened the file /Users/david/Documents/GitHub/DLiP-
+  Project1/figures/ratingnet_architecture.png in the IDE. This may or may not
+  be related to the current task.</ide_opened_file>
+
+❯ redraw the posters and show them, 300 dpi is enough
+
+⏺ I'll check which poster figures use the changed titles and which variants
+  exist, so I redraw exactly those.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Only two poster figures have the changed titles: bars and per_ply. I'll redraw
+  their poster versions (MAE, all games) at the default 300 dpi.
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+⏺ Both poster figures are redrawn, but both y-axes still say "MAE (Elo Score)"
+  and per_ply_mae.png has no title. That label likely comes from code outside my
+  search, and the title change at line 190 may have landed on the wrong figure,
+  so I'm checking both. · summary
+
+  Did not run 1 call (ctrl+o to expand)
+  ⎿  $ /usr/bin/grep -rn "Elo Score\|Elo score" --include=*.py . ; echo ===; /usr/bin/grep -n "def \|set_title\|FIGURES" scripts/make_poster_figures.py | head -40
+  ⎿  Not run · permission denied
+     │ Reason: The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the …
+
+⏺ The title at line 190 belongs to the live_llm figure, not per_ply. I'm
+  locating the "Elo Score" y-axis label, then I'll fix it and redraw all three
+  plots for you. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Three "Elo Score" plot labels remain in src/, and I'm changing them to "Rating
+  Points" before redrawing the three poster figures. · summary
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+⏺ I redrew the three poster figures at 300 dpi, and the old wording is gone:
+
+  - bars_mae.png (results/poster/bars_mae.png): title "MAE in Rating Points
+    After the Whole Game", y-axis "MAE (Rating Points)".
+  - per_ply_mae.png (results/poster/per_ply_mae.png): y-axis "MAE (Rating
+    Points)". It has no title, and that's by design: the script only adds a
+    title for a single time control. It never had one.
+  - live_llm_mae.png (results/poster/live_llm_mae.png): title "MAE in Rating
+    Points per Ply", y-axis "MAE (Rating Points)".
+
+  The y-axis label came from shared code, so I changed it at the source:
+  results_utils.py:41 (src/results_utils.py#L41) and plots.py:279
+  (src/plots.py#L279) and :305 (src/plots.py#L305). That has two consequences:
+
+  - The final notebook's figures still show "Elo Score" until you re-run the
+    cells that draw them. Those images are stored in the notebook's outputs.
+  - Other poster PNGs still have the old label: recommendation_mae.png and the
+    older variants (*_mse_classical, per_ply_mae_blitz). Tell me if any of them
+    are on the poster and I'll redraw them.
+
+  None of the changes are committed yet.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/david/Documents/GitHub/DLiP-Project1/notebooks/final_notebook.ipynb in
+  the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ Update 2.2.1 in final notebook based on Goal in README to clarify the
+  difference between Elo and Glicko2.
+
+⏺ I'll find section 2.2.1 in the notebook.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Section 2.2.1 is in cell 6. It says nothing about ratings yet. Here's a draft
+  paragraph to add after the existing one, built on the README's Goal paragraph:
+
+  ▎ The ratings we predict are Lichess ratings. Lichess stores them in the PGN
+  ▎ tags WhiteElo and BlackElo, but it computes them with the Glicko-2 system
+  ▎ (Glickman, 2001), not the Elo system. Both systems give each player one
+  ▎ rating, which rises after a win and falls after a loss, more so when the
+  ▎ result was unexpected. Glicko-2 also tracks how certain the rating is (the
+  ▎ rating deviation) and how much the player's strength varies over time (the
+  ▎ volatility). As a result, the rating of a new or rarely active player
+  ▎ changes faster than that of a regular player. Lichess ratings start at 1500
+  ▎ and are not on the same scale as FIDE Elo ratings, so our errors are in
+  ▎ Lichess rating points. Omori and Tadepalli (2025) estimated the same
+  ▎ ratings.
+
+  This partly repeats the intro paragraph I added in cell 1. Once this is in,
+  you could shorten the intro to one sentence, for example: "We estimate
+  players' Lichess ratings (Glicko-2; see Section 2.2.1)."
+
+  Git also shows the notebook as modified, partly by my earlier edits. Please
+  save any open edits in VS Code first. Should I insert the paragraph, and
+  shorten the intro too?
+
+❯ read the new intro, it doesnt contain your paragraph anymore
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ You're right. You've rewritten the intro, so my paragraph is gone and nothing
+  needs shortening. The 2.2.1 paragraph I drafted becomes the only place that
+  explains the rating system, which is fine. It also gives the Glickman (2001)
+  reference a citation, since the intro no longer cites it.
+
+  While reading your intro, I noticed four points worth fixing:
+
+  1. "It is called Glicko2 and ranges from 0 to 3000." Glicko-2 is the system
+     that computes the rating, not the rating's name. The range is also off: our
+     data run from 400 to 3452 (README table), and 400 is the lowest rating
+     Lichess gives. Suggested wording: "Lichess computes it with the Glicko-2
+     system (Glickman, 2001); in our data, ratings range from 400 to
+     about 3450."
+  2. "three Convolutional Neural Network (CNN) layers": the architecture figure
+     (Figure 2) shows four conv blocks: 12→32, 32→64, 64→128 and 128→256
+     channels.
+  3. "(Tadepalli & Omori, 2025)": the author order is reversed. The paper and
+     your references list it as Omori & Tadepalli.
+  4. "Glicko2": the usual spelling is "Glicko-2", as in cells 8 and 15.
+
+  Should I insert the 2.2.1 paragraph from my last message? I can also apply
+  fixes 1–4 to the intro, all of them or only the ones you choose. As before,
+  please save any open edits in VS Code first.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/david/Documents/GitHub/DLiP-Project1/notebooks/final_notebook.ipynb in
+  the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ what is 2.2.1 again; read my intro first
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Section 2.2.1 is "Data source", the first part of Section 2.2 Data (cell 6).
+  Right now it only covers where the games come from: Lichess, September–October
+  2026, and 600,000 games per month. It says nothing about the ratings.
+
+  I re-read your intro. You've already fixed the four points from my last
+  message: Glicko-2 with the Glickman (2001) citation, four CNN layers, and
+  "RatingNet" instead of the reversed author names. One small thing remains.
+  "typically ranges from 500 to 3000" is fine as a general statement, but our
+  own data run from 400 to about 3450 (README table).
+
+  Your intro already says that Lichess uses Glicko-2. So 2.2.1 only needs what
+  the intro leaves out: how the rating appears in the data and how it differs
+  from Elo. Here's a shorter draft that doesn't repeat the intro:
+
+  ▎ Each game file contains the ratings of both players before the game, stored
+  ▎ in the tags WhiteElo and BlackElo. Despite these names, the ratings are
+  ▎ Glicko-2 ratings, not Elo ratings. Both systems give each player a rating
+  ▎ that rises after a win and falls after a loss, more so when the result was
+  ▎ unexpected. Glicko-2 also tracks how certain a rating is (the rating
+  ▎ deviation) and how much a player's strength varies over time (the
+  ▎ volatility). As a result, the rating of a new or rarely active player
+  ▎ changes faster than that of a regular player. Lichess ratings start at 1500
+  ▎ and are not on the same scale as FIDE Elo ratings, so all our errors are in
+  ▎ Lichess rating points. These are the ratings that Omori and Tadepalli (2025)
+  ▎ estimated, and they are the targets of all our models.
+
+  It would go after the existing paragraph in 2.2.1. Should I insert it? If you
+  have unsaved edits in VS Code, please save them first.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/david/Documents/GitHub/DLiP-Project1/notebooks/final_notebook.ipynb in
+  the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ can you indent references
+
+⏺ I'll look at the current References cell first.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Before indenting, there's a problem in this cell. The Glickman (2001)
+  reference is gone, but your intro still cites "(Glickman, 2001)". Removing it
+  also left a gap in the numbering: 1, 3, 4, 5.
+
+  By "indent", I assume you mean an APA hanging indent: the first line of each
+  reference is flush left and the following lines are indented. APA reference
+  lists are also alphabetical and unnumbered. Markdown has no hanging indent, so
+  it needs a little HTML:
+
+  ## 5 References
+
+  <!-- Min 2, max 5. -->
+
+  <div style="padding-left: 2em; text-indent: -2em;">
+
+  Barnett, A. G., van der Pols, J. C., & Dobson, A. J. (2005). Regression to the
+  mean: What it is and how to deal with it. *International Journal of
+  Epidemiology, 34*(1), 215–220. https://doi.org/10.1093/ije/dyh299
+
+  Glickman, M. E. (2001). Dynamic paired comparison models with stochastic
+  variances. *Journal of Applied Statistics, 28*(6), 673–689.
+  https://doi.org/10.1080/02664760120059219
+
+  Omori, M., & Tadepalli, P. (2025). Chess rating estimation from moves and
+  clock times using a CNN-LSTM. https://doi.org/10.1007/978-3-031-86585-5_1
+
+  Zeng, A., Chen, M., Zhang, L., & Xu, Q. (2023). Are transformers effective for
+  time series forecasting? *Proceedings of the AAAI Conference on Artificial
+  Intelligence, 37*(9), 11121–11128. https://doi.org/10.1609/aaai.v37i9.26317
+
+  TODO
+
+  </div>
+
+  The blank lines inside the <div> keep the Markdown italics and links working.
+  One caveat: some viewers, such as GitHub's notebook preview, strip style
+  attributes. There the list would show flush left without the indent, but it
+  would still read fine.
+
+  Should I apply this, with Glickman back in? Or did you want to keep the
+  numbered list and only fix the numbering?

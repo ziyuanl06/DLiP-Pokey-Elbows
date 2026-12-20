@@ -10,6 +10,10 @@ We replicate and extend **Omori & Tadepalli (2025), _Chess Rating Estimation fro
 
 Link to poster in PowerPoint: [Pokey Elbows Poster.pptx](https://amsuni-my.sharepoint.com/:p:/r/personal/david_cleve_student_uva_nl/Documents/Pokey%20Elbows%20Poster.pptx?d=w6f343fc0d0f949e880270b0fcf1f916e&csf=1&web=1&e=ZjbZmb).
 
+## Final Notebook
+
+You can find the final notebook under [`notebooks/final_notebook.ipynb`](notebooks/final_notebook.ipynb).
+
 ## Omori & Tadepalli's original task and model
 
 - **Input:** the board position after each move, stored as a `T × 12 × 8 × 8` one-hot tensor (moves × piece types × rows × columns), plus the time left on each player's clock after the move.
@@ -89,7 +93,7 @@ We used the same 10,000 test games for every model. Loss: MAE in rating points, 
 | `notebooks/1_replication.ipynb` | Replication: input pipeline, model, checks, training, test, comparison with the paper |
 | `notebooks/2_twist.ipynb` | Twist: live models 2a (LSTM) and 2b (Transformer), training, error per move, t-tests, recommended move |
 | `notebooks/3_llm_comparison.ipynb` | LLM comparison: prompts, pilot, full run, comparison with our models, t-tests |
-| `notebooks/final_notebook.ipynb` | Final report (in progress) |
+| `notebooks/final_notebook.ipynb` | Final report |
 | `notebooks/config/` | Saved configurations of all runs |
 | `src/` | Data loading, models and training: `*_rep.py` (replication), `*_twist.py` (twist), `compact_data.py`, `run_utils.py`, `llm_compare.py` (games as PGN, prompts and API calls for the LLM) |
 | `scripts/` | Compact dataset (convert, merge, verify); GPU runs (`setup_gpu.sh`, `gpu_check.py`, `gpu_bench.py`, `sync_runs.sh`, `run_status.sh`) |
